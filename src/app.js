@@ -264,6 +264,7 @@
     '删 名称',
     '容量 日期 点数　例：容量 12/3 2',
     '基准 点数',
+    '步长 1（1 = 整点，0.5 = 半点）',
     '完成 名称 [点数]',
     '日期写法：12/5 · 2026-12-05 · 明天 · 周五 · 3天后',
     '任务名不能带空格',
@@ -363,6 +364,12 @@
     if (a.type === 'baseline') {
       if (!(a.points >= 0)) return { ok: false, message: '基准不能为负' };
       state.settings.baseline = a.points;
+      return { ok: true };
+    }
+
+    if (a.type === 'step') {
+      if (!(a.points > 0)) return { ok: false, message: '步长必须大于 0' };
+      state.settings.step = a.points;
       return { ok: true };
     }
 

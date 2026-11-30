@@ -14,8 +14,8 @@ const mem = () => {
 
 test('defaultState has the documented shape', () => {
   const s = W.defaultState();
-  assert.equal(s.version, 1);
-  assert.deepEqual(s.settings, { baseline: 5, step: 0.5, bufferDays: 0 });
+  assert.equal(s.version, 2);
+  assert.deepEqual(s.settings, { baseline: 5, step: 1, bufferDays: 0 });
   assert.deepEqual(s.tasks, []);
 });
 

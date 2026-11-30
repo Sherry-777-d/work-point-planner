@@ -423,7 +423,7 @@ main { padding: 0 16px 24px; }
     const rawBuffer = Number(settings.bufferDays);
     const bufferDays = isFinite(rawBuffer) && rawBuffer > 0 ? Math.floor(rawBuffer) : 0;
     const rawStep = Number(settings.step);
-    const step = isFinite(rawStep) && rawStep > 0 ? rawStep : 0.5;
+    const step = isFinite(rawStep) && rawStep > 0 ? rawStep : 1;
 
     const remaining = {};
     const active = [];
@@ -556,9 +556,9 @@ main { padding: 0 16px 24px; }
 
   function defaultState() {
     return {
-      version: 1,
+      version: 2,
       seq: 0,
-      settings: { baseline: 5, step: 0.5, bufferDays: 0 },
+      settings: { baseline: 5, step: 1, bufferDays: 0 },
       tasks: [],
       capacityOverrides: {},
       logs: {},
@@ -592,8 +592,9 @@ main { padding: 0 16px 24px; }
 
   function normalize(obj) {
     if (!isPlainObject(obj)) return null;
-    if (obj.version !== 1) return null;
+    if (obj.version !== 1 && obj.version !== 2) return null;
     if (!Array.isArray(obj.tasks)) return null;
+    const legacy = obj.version === 1;
     const s = defaultState();
     s.seq = Number(obj.seq) || 0;
     if (isPlainObject(obj.settings)) {
@@ -603,14 +604,26 @@ main { padding: 0 16px 24px; }
         bufferDays: Number(obj.settings.bufferDays) || 0,
       };
       if (!isFinite(s.settings.baseline)) s.settings.baseline = 5;
-      if (!(s.settings.step > 0)) s.settings.step = 0.5;
+      if (!(s.settings.step > 0) || !isFinite(s.settings.step)) s.settings.step = 1;
     }
+    // v1 没有改步长的入口，存着的 0.5 只是旧默认值，统一升级为整点。
+    if (legacy) s.settings.step = 1;
     s.tasks = obj.tasks.filter(validTask).map(function (t) {
       return { id: t.id, name: t.name, points: Number(t.points), deadline: t.deadline };
     });
     if (isPlainObject(obj.capacityOverrides)) s.capacityOverrides = obj.capacityOverrides;
-    if (isPlainObject(obj.logs)) s.logs = obj.logs;
+    if (isPlainObject(obj.logs)) s.logs = JSON.parse(JSON.stringify(obj.logs));
     if (isPlainObject(obj.history)) s.history = obj.history;
+    if (legacy) {
+      // 旧数据里可能有 1.5 点这种记录，对齐到整点网格，避免剩余量永远差半格排不完。
+      Object.keys(s.logs).forEach(function (d) {
+        const day = s.logs[d];
+        if (!isPlainObject(day)) return;
+        Object.keys(day).forEach(function (id) {
+          day[id] = Math.round(Number(day[id]) || 0);
+        });
+      });
+    }
     return s;
   }
 
@@ -723,6 +736,8 @@ main { padding: 0 16px 24px; }
     cap: 'capacity',
     基准: 'baseline',
     base: 'baseline',
+    步长: 'step',
+    step: 'step',
     完成: 'done',
     done: 'done',
     帮助: 'help',
@@ -818,6 +833,15 @@ main { padding: 0 16px 24px; }
       if (!numTok) return { ok: false, message: '格式：基准 4' };
       if (!NUM.test(numTok)) return { ok: false, message: '「' + numTok + '」不是有效的点数' };
       return { ok: true, action: { type: 'baseline', points: Number(numTok) } };
+    }
+
+    if (cmd === 'step') {
+      const numTok = tokens[1];
+      if (!numTok) return { ok: false, message: '格式：步长 1（1 = 整点，0.5 = 半点）' };
+      if (!NUM.test(numTok) || !(Number(numTok) > 0)) {
+        return { ok: false, message: '步长必须是大于 0 的数，比如 1 或 0.5' };
+      }
+      return { ok: true, action: { type: 'step', points: Number(numTok) } };
     }
 
     const name = tokens[1];
@@ -1129,6 +1153,7 @@ main { padding: 0 16px 24px; }
     '删 名称',
     '容量 日期 点数　例：容量 12/3 2',
     '基准 点数',
+    '步长 1（1 = 整点，0.5 = 半点）',
     '完成 名称 [点数]',
     '日期写法：12/5 · 2026-12-05 · 明天 · 周五 · 3天后',
     '任务名不能带空格',
@@ -1228,6 +1253,12 @@ main { padding: 0 16px 24px; }
     if (a.type === 'baseline') {
       if (!(a.points >= 0)) return { ok: false, message: '基准不能为负' };
       state.settings.baseline = a.points;
+      return { ok: true };
+    }
+
+    if (a.type === 'step') {
+      if (!(a.points > 0)) return { ok: false, message: '步长必须大于 0' };
+      state.settings.step = a.points;
       return { ok: true };
     }
 

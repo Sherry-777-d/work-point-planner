@@ -130,7 +130,7 @@
     const rawBuffer = Number(settings.bufferDays);
     const bufferDays = isFinite(rawBuffer) && rawBuffer > 0 ? Math.floor(rawBuffer) : 0;
     const rawStep = Number(settings.step);
-    const step = isFinite(rawStep) && rawStep > 0 ? rawStep : 0.5;
+    const step = isFinite(rawStep) && rawStep > 0 ? rawStep : 1;
 
     const remaining = {};
     const active = [];

@@ -13,6 +13,8 @@
     cap: 'capacity',
     基准: 'baseline',
     base: 'baseline',
+    步长: 'step',
+    step: 'step',
     完成: 'done',
     done: 'done',
     帮助: 'help',
@@ -108,6 +110,15 @@
       if (!numTok) return { ok: false, message: '格式：基准 4' };
       if (!NUM.test(numTok)) return { ok: false, message: '「' + numTok + '」不是有效的点数' };
       return { ok: true, action: { type: 'baseline', points: Number(numTok) } };
+    }
+
+    if (cmd === 'step') {
+      const numTok = tokens[1];
+      if (!numTok) return { ok: false, message: '格式：步长 1（1 = 整点，0.5 = 半点）' };
+      if (!NUM.test(numTok) || !(Number(numTok) > 0)) {
+        return { ok: false, message: '步长必须是大于 0 的数，比如 1 或 0.5' };
+      }
+      return { ok: true, action: { type: 'step', points: Number(numTok) } };
     }
 
     const name = tokens[1];

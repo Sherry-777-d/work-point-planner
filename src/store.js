@@ -5,9 +5,9 @@
 
   function defaultState() {
     return {
-      version: 1,
+      version: 2,
       seq: 0,
-      settings: { baseline: 5, step: 0.5, bufferDays: 0 },
+      settings: { baseline: 5, step: 1, bufferDays: 0 },
       tasks: [],
       capacityOverrides: {},
       logs: {},
@@ -41,8 +41,9 @@
 
   function normalize(obj) {
     if (!isPlainObject(obj)) return null;
-    if (obj.version !== 1) return null;
+    if (obj.version !== 1 && obj.version !== 2) return null;
     if (!Array.isArray(obj.tasks)) return null;
+    const legacy = obj.version === 1;
     const s = defaultState();
     s.seq = Number(obj.seq) || 0;
     if (isPlainObject(obj.settings)) {
@@ -52,14 +53,26 @@
         bufferDays: Number(obj.settings.bufferDays) || 0,
       };
       if (!isFinite(s.settings.baseline)) s.settings.baseline = 5;
-      if (!(s.settings.step > 0)) s.settings.step = 0.5;
+      if (!(s.settings.step > 0) || !isFinite(s.settings.step)) s.settings.step = 1;
     }
+    // v1 没有改步长的入口，存着的 0.5 只是旧默认值，统一升级为整点。
+    if (legacy) s.settings.step = 1;
     s.tasks = obj.tasks.filter(validTask).map(function (t) {
       return { id: t.id, name: t.name, points: Number(t.points), deadline: t.deadline };
     });
     if (isPlainObject(obj.capacityOverrides)) s.capacityOverrides = obj.capacityOverrides;
-    if (isPlainObject(obj.logs)) s.logs = obj.logs;
+    if (isPlainObject(obj.logs)) s.logs = JSON.parse(JSON.stringify(obj.logs));
     if (isPlainObject(obj.history)) s.history = obj.history;
+    if (legacy) {
+      // 旧数据里可能有 1.5 点这种记录，对齐到整点网格，避免剩余量永远差半格排不完。
+      Object.keys(s.logs).forEach(function (d) {
+        const day = s.logs[d];
+        if (!isPlainObject(day)) return;
+        Object.keys(day).forEach(function (id) {
+          day[id] = Math.round(Number(day[id]) || 0);
+        });
+      });
+    }
     return s;
   }
 
