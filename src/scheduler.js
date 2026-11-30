@@ -145,9 +145,41 @@
       });
     });
 
+    const shortfalls = [];
+    if (active.length > 0) {
+      const deadlines = active
+        .map(function (a) {
+          return a.eff;
+        })
+        .filter(function (d, i, arr) {
+          return arr.indexOf(d) === i;
+        })
+        .sort();
+      deadlines.forEach(function (d) {
+        const need = active
+          .filter(function (a) {
+            return a.eff <= d;
+          })
+          .reduce(function (s, a) {
+            return s + a.r;
+          }, 0);
+        let available = 0;
+        for (let u = today; u <= d; u = addDays(u, 1)) available += capacityOf(u, settings);
+        const gap = Number((need - available).toFixed(4));
+        if (gap > 0) {
+          shortfalls.push({
+            deadline: d,
+            need: Number(need.toFixed(4)),
+            available: Number(available.toFixed(4)),
+            gap: gap,
+          });
+        }
+      });
+    }
+
     return {
       days: days,
-      shortfalls: [],
+      shortfalls: shortfalls,
       overdue: overdue,
       remaining: remaining,
     };
