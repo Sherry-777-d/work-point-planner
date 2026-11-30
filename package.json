@@ -2,5 +2,5 @@
   "name": "work-point-planner",
   "private": true,
   "type": "commonjs",
-  "scripts": { "test": "node --test tests/", "build": "node tools/build.mjs" }
+  "scripts": { "test": "node --test", "build": "node tools/build.mjs" }
 }
