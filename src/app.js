@@ -163,7 +163,8 @@
       html +=
         '<div class="day-block' + (isToday ? ' today' : '') + '">' +
         '<div class="day-head"><span>' + d.date.slice(5) + ' · ' + weekdayOf(d.date) +
-        (isToday ? ' · 今天' : '') + '</span><span>容量 ' + fmtNum(d.capacity) + '</span></div>';
+        (isToday ? ' · 今天' : '') + '</span>' +
+        '<button class="cap-btn" data-date="' + d.date + '">容量 ' + fmtNum(d.capacity) + '</button></div>';
       if (d.items.length === 0) {
         html += '<div class="empty small">休息</div>';
       } else {
@@ -183,10 +184,17 @@
     box.innerHTML = html;
   }
 
+  const TOOLS_HTML =
+    '<div class="tools">' +
+    '<button data-act="export">导出备份</button>' +
+    '<button data-act="import">导入备份</button>' +
+    '<input id="fileImport" type="file" accept="application/json" hidden>' +
+    '</div>';
+
   function renderTasks(p, state) {
     const box = el('view-tasks');
     if (state.tasks.length === 0) {
-      box.innerHTML = '<div class="empty">还没有任务</div>';
+      box.innerHTML = '<div class="empty">还没有任务</div>' + TOOLS_HTML;
       return;
     }
     const done = doneOf(state);
@@ -216,6 +224,7 @@
         escapeHtml(t.deadline) + ' · 剩 ' + fmtNum(p.remaining[t.id] || 0) + '</div>' +
         '</div>';
     });
+    html += TOOLS_HTML;
     box.innerHTML = html;
   }
 
@@ -242,11 +251,349 @@
   app.fmtNum = fmtNum;
   app.showBanner = showBanner;
 
+  // ---------- 交互 ----------
+
+  const HELP = [
+    '加 名称 点数 [日期]　例：加 写报告 8 12/5',
+    '改 名称 [点数] [日期]',
+    '删 名称',
+    '容量 日期 点数　例：容量 12/3 2',
+    '基准 点数',
+    '完成 名称 [点数]',
+    '日期写法：12/5 · 2026-12-05 · 明天 · 周五 · 3天后',
+    '任务名不能带空格',
+  ].join('<br>');
+
+  function capOf(date) {
+    return g.WPP.scheduler.capacityOf(date, {
+      baseline: app.state.settings.baseline,
+      overrides: app.state.capacityOverrides,
+    });
+  }
+
+  function err(message) {
+    return '<div class="banner-line error">' + escapeHtml(message) + '</div>';
+  }
+
+  function addLog(taskId, pts) {
+    const state = app.state;
+    state.logs[app.today] = state.logs[app.today] || {};
+    const cur = Number(state.logs[app.today][taskId]) || 0;
+    state.logs[app.today][taskId] = Number((cur + pts).toFixed(4));
+  }
+
+  function findByName(name) {
+    return app.state.tasks.filter(function (t) {
+      return t.name === name;
+    })[0];
+  }
+
+  function applyAction(a) {
+    const state = app.state;
+    const today = app.today;
+
+    if (a.type === 'add') {
+      if (findByName(a.name)) return { ok: false, message: '任务名重复：' + a.name };
+      if (!(a.points > 0)) return { ok: false, message: '点数必须大于 0' };
+      let deadline = a.deadline;
+      if (!deadline) {
+        if (state.tasks.length > 0) {
+          deadline = state.tasks.reduce(function (max, t) {
+            return t.deadline > max ? t.deadline : max;
+          }, state.tasks[0].deadline);
+        } else {
+          deadline = g.WPP.scheduler.addDays(today, 7);
+        }
+      }
+      state.tasks.push({
+        id: g.WPP.store.newId(state),
+        name: a.name,
+        points: a.points,
+        deadline: deadline,
+      });
+      return { ok: true };
+    }
+
+    if (a.type === 'edit') {
+      const t = findByName(a.name);
+      if (!t) return { ok: false, message: '找不到任务：' + a.name };
+      const done = g.WPP.store.totalDone(state.logs, t.id);
+      if (a.points != null) {
+        if (!(a.points > 0)) return { ok: false, message: '点数必须大于 0' };
+        if (a.points < done) return { ok: false, message: '点数不能小于已完成量 ' + fmtNum(done) };
+        t.points = a.points;
+      }
+      if (a.deadline) t.deadline = a.deadline;
+      return { ok: true };
+    }
+
+    if (a.type === 'delete') {
+      const t = findByName(a.name);
+      if (!t) return { ok: false, message: '找不到任务：' + a.name };
+      const done = g.WPP.store.totalDone(state.logs, t.id);
+      if (done > 0 && typeof window !== 'undefined' && !window.confirm('这会一并删除该任务的完成记录，确定？')) {
+        return { ok: false, message: '已取消删除' };
+      }
+      state.tasks = state.tasks.filter(function (x) {
+        return x.id !== t.id;
+      });
+      Object.keys(state.logs).forEach(function (d) {
+        delete state.logs[d][t.id];
+      });
+      return { ok: true };
+    }
+
+    if (a.type === 'capacity') {
+      if (!(a.points >= 0)) return { ok: false, message: '容量不能为负' };
+      state.capacityOverrides[a.date] = a.points;
+      return { ok: true };
+    }
+
+    if (a.type === 'baseline') {
+      if (!(a.points >= 0)) return { ok: false, message: '基准不能为负' };
+      state.settings.baseline = a.points;
+      return { ok: true };
+    }
+
+    if (a.type === 'done') {
+      const t = findByName(a.name);
+      if (!t) return { ok: false, message: '找不到任务：' + a.name };
+      let pts = a.points;
+      if (pts == null) {
+        const snap = state.history[today] || {};
+        pts = snap[t.id] != null ? snap[t.id] : app.plan.remaining[t.id] || 0;
+      }
+      if (!(pts > 0)) return { ok: false, message: '点数必须大于 0' };
+      addLog(t.id, pts);
+      return { ok: true };
+    }
+
+    return { ok: false, message: '不认识的操作' };
+  }
+
+  function runCommand(line) {
+    const r = g.WPP.commands.parse(line, { today: app.today });
+    if (!r.ok) return showBanner(err(r.message), '');
+
+    if (r.action.type === 'help') {
+      showBanner('<div class="banner-line info">' + HELP + '</div>', '');
+      setTimeout(function () {
+        renderBanner(app.plan);
+      }, 5000);
+      return;
+    }
+
+    const res = applyAction(r.action);
+    if (!res.ok) return showBanner(err(res.message), '');
+
+    if (r.action.type !== 'done') delete app.state.history[app.today];
+    refresh();
+  }
+
+  // ---------- 弹层 ----------
+
+  function openSheet(html) {
+    const sheet = el('sheet');
+    sheet.hidden = false;
+    sheet.innerHTML = '<div class="sheet-box">' + html + '</div>';
+  }
+
+  function closeSheet() {
+    const sheet = el('sheet');
+    sheet.hidden = true;
+    sheet.innerHTML = '';
+  }
+
+  function openCapacitySheet(date) {
+    const cur = capOf(date);
+    openSheet(
+      '<h3>' + escapeHtml(date.slice(5)) + ' 的容量</h3>' +
+      '<label>当天可用工作点<input id="capInput" type="number" min="0" step="' +
+        fmtNum(app.state.settings.step) + '" value="' + fmtNum(cur) + '"></label>' +
+      '<div class="sheet-actions"><button data-close>取消</button>' +
+      '<button id="capSave" class="primary">保存</button></div>'
+    );
+    const input = el('capInput');
+    input.focus();
+    function save() {
+      const v = Number(input.value);
+      if (!isFinite(v) || v < 0) {
+        showBanner(err('容量不能为负'), '');
+        return;
+      }
+      app.state.capacityOverrides[date] = v;
+      delete app.state.history[app.today];
+      closeSheet();
+      refresh();
+    }
+    input.addEventListener('keydown', function (e) {
+      if (e.key === 'Enter') save();
+    });
+    el('capSave').addEventListener('click', save);
+  }
+
+  function openTaskSheet(taskId) {
+    const t = app.state.tasks.filter(function (x) {
+      return x.id === taskId;
+    })[0];
+    if (!t) return;
+    const done = g.WPP.store.totalDone(app.state.logs, t.id);
+
+    openSheet(
+      '<h3>编辑任务</h3>' +
+      '<label>名称<input id="tName" type="text" value="' + escapeHtml(t.name) + '"></label>' +
+      '<label>总点数<input id="tPoints" type="number" min="0" step="' +
+        fmtNum(app.state.settings.step) + '" value="' + fmtNum(t.points) + '"></label>' +
+      '<label>截止日<input id="tDeadline" type="date" value="' + escapeHtml(t.deadline) + '"></label>' +
+      '<div class="hint">已完成 ' + fmtNum(done) + ' 点</div>' +
+      '<div class="sheet-actions">' +
+      '<button data-close>取消</button>' +
+      '<button id="tDelete" class="danger">删除</button>' +
+      '<button id="tSave" class="primary">保存</button></div>'
+    );
+
+    el('tSave').addEventListener('click', function () {
+      const name = el('tName').value.trim();
+      const points = Number(el('tPoints').value);
+      const deadline = el('tDeadline').value;
+      if (!name) return showBanner(err('任务名不能为空'), '');
+      if (!(points > 0)) return showBanner(err('点数必须大于 0'), '');
+      if (points < done) return showBanner(err('点数不能小于已完成量 ' + fmtNum(done)), '');
+      if (!deadline) return showBanner(err('请选择截止日'), '');
+      const dup = findByName(name);
+      if (dup && dup.id !== t.id) return showBanner(err('任务名重复：' + name), '');
+      t.name = name;
+      t.points = points;
+      t.deadline = deadline;
+      delete app.state.history[app.today];
+      closeSheet();
+      refresh();
+    });
+
+    el('tDelete').addEventListener('click', function () {
+      if (done > 0 && !window.confirm('这会一并删除该任务的完成记录，确定？')) return;
+      app.state.tasks = app.state.tasks.filter(function (x) {
+        return x.id !== t.id;
+      });
+      Object.keys(app.state.logs).forEach(function (d) {
+        delete app.state.logs[d][t.id];
+      });
+      delete app.state.history[app.today];
+      closeSheet();
+      refresh();
+    });
+  }
+
+  // ---------- 备份 ----------
+
+  function exportData() {
+    const text = g.WPP.store.exportJSON(app.state);
+    try {
+      const blob = new Blob([text], { type: 'application/json' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = '工作点排期-' + app.today + '.json';
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      setTimeout(function () {
+        URL.revokeObjectURL(url);
+      }, 1000);
+    } catch (e) {
+      openSheet(
+        '<h3>长按复制下面的内容备份</h3><textarea class="export-text" readonly rows="12">' +
+          escapeHtml(text) + '</textarea><div class="sheet-actions"><button data-close>关闭</button></div>'
+      );
+    }
+  }
+
+  function importFile(file) {
+    const reader = new FileReader();
+    reader.onload = function () {
+      const r = g.WPP.store.importJSON(String(reader.result));
+      if (!r.ok) return showBanner(err(r.message), '');
+      if (!window.confirm('这会覆盖当前全部数据，确定？')) return;
+      app.state = r.state;
+      g.WPP.store.save(app.state, window.localStorage);
+      refresh();
+    };
+    reader.readAsText(file);
+  }
+
+  // ---------- 页签 ----------
+
+  function setTab(name) {
+    ['today', 'agenda', 'tasks'].forEach(function (n) {
+      el('view-' + n).hidden = n !== name;
+    });
+    Array.prototype.forEach.call(document.querySelectorAll('#tabs button'), function (b) {
+      b.classList.toggle('on', b.getAttribute('data-tab') === name);
+    });
+  }
+
+  function bindUI() {
+    el('cmdbar').addEventListener('submit', function (e) {
+      e.preventDefault();
+      const input = el('cmdInput');
+      runCommand(input.value);
+      input.value = '';
+    });
+
+    el('view-today').addEventListener('click', function (e) {
+      const btn = e.target.closest('[data-done]');
+      if (!btn) return;
+      const id = btn.getAttribute('data-done');
+      const pts = Number(btn.getAttribute('data-pts'));
+      if (!(pts > 0)) return;
+      addLog(id, pts);
+      refresh();
+    });
+
+    el('view-agenda').addEventListener('click', function (e) {
+      const btn = e.target.closest('.cap-btn');
+      if (!btn) return;
+      openCapacitySheet(btn.getAttribute('data-date'));
+    });
+
+    el('view-tasks').addEventListener('click', function (e) {
+      const act = e.target.closest('[data-act]');
+      if (act) {
+        const kind = act.getAttribute('data-act');
+        if (kind === 'export') return exportData();
+        if (kind === 'import') return el('fileImport').click();
+      }
+      const card = e.target.closest('[data-task]');
+      if (card) openTaskSheet(card.getAttribute('data-task'));
+    });
+
+    el('view-tasks').addEventListener('change', function (e) {
+      if (e.target && e.target.id === 'fileImport' && e.target.files && e.target.files[0]) {
+        importFile(e.target.files[0]);
+      }
+    });
+
+    el('tabs').addEventListener('click', function (e) {
+      const btn = e.target.closest('button[data-tab]');
+      if (btn) setTab(btn.getAttribute('data-tab'));
+    });
+
+    el('sheet').addEventListener('click', function (e) {
+      if (e.target.id === 'sheet' || e.target.hasAttribute('data-close')) closeSheet();
+    });
+  }
+
+  app.runCommand = runCommand;
+  app.setTab = setTab;
+  app.openTaskSheet = openTaskSheet;
+  app.openCapacitySheet = openCapacitySheet;
+
   g.WPP = g.WPP || {};
   g.WPP.app = app;
 
   function boot() {
     app.state = g.WPP.store.load(window.localStorage);
+    bindUI();
     refresh();
   }
 

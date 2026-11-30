@@ -175,5 +175,77 @@ main { padding: 0 16px 24px; }
 }
 #tabs button.on { color: var(--accent); font-weight: 600; }
 
-#sheet { position: fixed; inset: 0; background: rgba(0, 0, 0, 0.4); display: flex; align-items: flex-end; }
+#sheet { position: fixed; inset: 0; background: rgba(0, 0, 0, 0.4); display: flex; align-items: flex-end; z-index: 10; }
 #sheet[hidden] { display: none; }
+
+.sheet-box {
+  width: 100%;
+  background: var(--card);
+  border-radius: 16px 16px 0 0;
+  padding: 16px 16px calc(16px + env(safe-area-inset-bottom));
+  max-height: 85vh;
+  overflow-y: auto;
+}
+.sheet-box h3 { margin: 0 0 12px; font-size: 16px; }
+.sheet-box label { display: block; margin-bottom: 12px; font-size: 13px; color: var(--muted); }
+.sheet-box input {
+  display: block;
+  width: 100%;
+  margin-top: 6px;
+  padding: 10px 12px;
+  font-size: 16px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--bg);
+  color: var(--text);
+}
+.sheet-actions { display: flex; gap: 8px; margin-top: 8px; }
+.sheet-actions button {
+  flex: 1;
+  height: 48px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: transparent;
+  color: var(--text);
+  font-size: 15px;
+}
+.sheet-actions button.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+.sheet-actions button.danger { color: var(--danger); border-color: var(--danger); }
+.hint { font-size: 13px; color: var(--muted); margin-bottom: 8px; }
+.export-text {
+  width: 100%;
+  font-size: 12px;
+  font-family: ui-monospace, monospace;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  padding: 8px;
+  background: var(--bg);
+  color: var(--text);
+}
+
+.cap-btn {
+  border: 1px solid var(--line);
+  background: transparent;
+  color: var(--muted);
+  border-radius: 8px;
+  padding: 4px 10px;
+  font-size: 13px;
+  min-height: 32px;
+}
+
+.tools { display: flex; gap: 8px; margin-top: 16px; }
+.tools button {
+  flex: 1;
+  height: 48px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--card);
+  color: var(--text);
+  font-size: 15px;
+}
+
+.banner-line.info {
+  background: var(--accent-soft);
+  color: var(--accent);
+  line-height: 1.8;
+}
