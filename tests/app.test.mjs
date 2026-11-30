@@ -22,6 +22,20 @@ test('完成 without an amount is refused when the task is not planned today', (
   assert.deepEqual(A.state.logs, {});
 });
 
+test('undo clears today\'s completion for a task', () => {
+  fresh();
+  A.state.logs['2026-12-01'] = { t1: 2 };
+  const r = A.applyAction({ type: 'undo', taskId: 't1' });
+  assert.equal(r.ok, true);
+  assert.equal(A.state.logs['2026-12-01'].t1, undefined);
+});
+
+test('undo on a task with nothing logged reports an error', () => {
+  fresh();
+  const r = A.applyAction({ type: 'undo', taskId: 't1' });
+  assert.equal(r.ok, false);
+});
+
 test("完成 without an amount logs exactly today's planned points", () => {
   fresh();
   A.state.history['2026-12-01'] = { t1: 2 };

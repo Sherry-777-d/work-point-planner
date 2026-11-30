@@ -163,7 +163,7 @@
         '<span class="row-name">' + escapeHtml(name) + '</span>' +
         '<span class="row-pts">' + fmtNum(planned) + '<small>点</small></span>' +
         (did >= planned
-          ? '<span class="tick done">✓</span>'
+          ? '<button class="tick done" data-undo="' + escapeHtml(id) + '" title="点击取消完成">✓</button>'
           : '<button class="tick" data-done="' + escapeHtml(id) + '" data-pts="' + planned + '">✓</button>') +
         '</div>';
     });
@@ -394,6 +394,16 @@
       return { ok: true };
     }
 
+    if (a.type === 'undo') {
+      const day = state.logs[today] || {};
+      if (!(Number(day[a.taskId]) > 0)) {
+        return { ok: false, message: '今天没有这项的完成记录' };
+      }
+      delete day[a.taskId];
+      markDirty();
+      return { ok: true };
+    }
+
     if (a.type === 'done') {
       const t = findByName(a.name);
       if (!t) return { ok: false, message: '找不到任务：' + a.name };
@@ -592,6 +602,13 @@
     el('view-today').addEventListener('click', function (e) {
       const capBtn = e.target.closest('.cap-btn');
       if (capBtn) return openCapacitySheet(capBtn.getAttribute('data-date'));
+      const undoBtn = e.target.closest('[data-undo]');
+      if (undoBtn) {
+        const res = applyAction({ type: 'undo', taskId: undoBtn.getAttribute('data-undo') });
+        if (res.ok) refresh();
+        else showBanner(err(res.message), '');
+        return;
+      }
       const btn = e.target.closest('[data-done]');
       if (!btn) return;
       const id = btn.getAttribute('data-done');
