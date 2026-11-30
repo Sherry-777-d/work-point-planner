@@ -89,6 +89,11 @@
 
   function renderBanner(p) {
     const lines = [];
+    if (app.corrupt) {
+      lines.push(
+        '<div class="banner-line warn">本地数据读不出来，已重置为空白（原始内容暂未覆盖）。如果你导出过备份，请到「任务」页导入恢复。</div>'
+      );
+    }
     p.shortfalls.forEach(function (s) {
       lines.push(
         '<div class="banner-line error">排不完：' + escapeHtml(s.deadline) + ' 前需要 ' +
@@ -236,7 +241,7 @@
       return d.date === app.today;
     })[0];
     g.WPP.store.snapshotOnce(state, app.today, todayDay ? todayDay.items : []);
-    g.WPP.store.save(state, window.localStorage);
+    if (app.canSave !== false) g.WPP.store.save(state, window.localStorage);
 
     app.plan = p;
     renderSummary(p, state);
@@ -275,7 +280,13 @@
     return '<div class="banner-line error">' + escapeHtml(message) + '</div>';
   }
 
+  function markDirty() {
+    app.canSave = true;
+    app.corrupt = false;
+  }
+
   function addLog(taskId, pts) {
+    markDirty();
     const state = app.state;
     state.logs[app.today] = state.logs[app.today] || {};
     const cur = Number(state.logs[app.today][taskId]) || 0;
@@ -361,7 +372,13 @@
       let pts = a.points;
       if (pts == null) {
         const snap = state.history[today] || {};
-        pts = snap[t.id] != null ? snap[t.id] : app.plan.remaining[t.id] || 0;
+        pts = snap[t.id];
+        if (pts == null) {
+          return {
+            ok: false,
+            message: '今天没安排这项任务，请写明点数：完成 ' + a.name + ' 3',
+          };
+        }
       }
       if (!(pts > 0)) return { ok: false, message: '点数必须大于 0' };
       addLog(t.id, pts);
@@ -386,6 +403,7 @@
     const res = applyAction(r.action);
     if (!res.ok) return showBanner(err(res.message), '');
 
+    markDirty();
     if (r.action.type !== 'done') delete app.state.history[app.today];
     refresh();
   }
@@ -423,6 +441,7 @@
       }
       app.state.capacityOverrides[date] = v;
       delete app.state.history[app.today];
+      markDirty();
       closeSheet();
       refresh();
     }
@@ -466,6 +485,7 @@
       t.points = points;
       t.deadline = deadline;
       delete app.state.history[app.today];
+      markDirty();
       closeSheet();
       refresh();
     });
@@ -479,6 +499,7 @@
         delete app.state.logs[d][t.id];
       });
       delete app.state.history[app.today];
+      markDirty();
       closeSheet();
       refresh();
     });
@@ -584,6 +605,7 @@
   }
 
   app.runCommand = runCommand;
+  app.applyAction = applyAction;
   app.setTab = setTab;
   app.openTaskSheet = openTaskSheet;
   app.openCapacitySheet = openCapacitySheet;
@@ -592,7 +614,10 @@
   g.WPP.app = app;
 
   function boot() {
-    app.state = g.WPP.store.load(window.localStorage);
+    const loaded = g.WPP.store.loadWithStatus(window.localStorage);
+    app.state = loaded.state;
+    app.corrupt = !!loaded.corrupt;
+    app.canSave = !loaded.corrupt;
     bindUI();
     refresh();
   }

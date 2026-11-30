@@ -306,7 +306,19 @@ main { padding: 0 16px 24px; }
     const overrides = (settings && settings.overrides) || {};
     const has = Object.prototype.hasOwnProperty.call(overrides, dateStr);
     const raw = has ? overrides[dateStr] : settings && settings.baseline;
-    return Math.max(0, Number(raw) || 0);
+    const n = Number(raw);
+    if (!isFinite(n) || n < 0) return 0;
+    return n;
+  }
+
+  function isValidISO(s) {
+    if (typeof s !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(s)) return false;
+    const parts = s.split('-').map(Number);
+    const y = parts[0];
+    const m = parts[1];
+    const d = parts[2];
+    const dt = new Date(y, m - 1, d, 12);
+    return dt.getFullYear() === y && dt.getMonth() === m - 1 && dt.getDate() === d;
   }
 
   function roundToStep(x, step) {
@@ -314,39 +326,78 @@ main { padding: 0 16px 24px; }
     return Number((Math.round(x / step) * step).toFixed(4));
   }
 
-  // 把一组理想配额 qs 按 step 取整，且保证总和等于 target（最大余数法）。
-  function distribute(qs, step, target) {
-    const floors = qs.map(function (q) {
-      return Math.floor(q / step + 1e-9);
+  // 把一组理想配额 qs 按 step 取整（最大余数法），且每天的取整结果不超过当天可用容量 avails。
+  function distribute(qs, avails, step, target) {
+    if (qs.length === 0) return [];
+    const caps = avails.map(function (a) {
+      return Math.max(0, Math.floor(a / step + 1e-9));
     });
-    const result = floors.map(function (f) {
-      return Number((f * step).toFixed(4));
+    const ideal = qs.map(function (q) {
+      return q > 0 && isFinite(q) ? q / step : 0;
     });
-    let sum = result.reduce(function (s, v) {
+    const result = ideal.map(function (x, i) {
+      return Math.min(Math.floor(x + 1e-9), caps[i]);
+    });
+    const baseSum = result.reduce(function (s, v) {
       return s + v;
     }, 0);
-    let diff = Math.round((target - sum) / step);
-    if (diff === 0 || qs.length === 0) return result;
+    const capSum = caps.reduce(function (s, v) {
+      return s + v;
+    }, 0);
+    const targetSteps = Math.min(Math.max(0, Math.round(target / step)), capSum);
+    let diff = targetSteps - baseSum;
 
-    const upward = diff > 0;
-    const order = qs
-      .map(function (q, i) {
-        return { i: i, frac: q / step - floors[i] };
-      })
-      .sort(function (a, b) {
-        const byFrac = upward ? b.frac - a.frac : a.frac - b.frac;
-        return byFrac !== 0 ? byFrac : a.i - b.i;
-      });
-
-    let k = 0;
-    while (diff !== 0) {
-      const idx = order[k % order.length].i;
-      const delta = upward ? step : -step;
-      result[idx] = Number(Math.max(0, result[idx] + delta).toFixed(4));
-      diff += upward ? -1 : 1;
-      k++;
+    if (diff > 0) {
+      const order = ideal
+        .map(function (x, i) {
+          return { i: i, frac: x - Math.floor(x + 1e-9), room: caps[i] - result[i] };
+        })
+        .filter(function (o) {
+          return o.room > 0;
+        })
+        .sort(function (a, b) {
+          return b.frac - a.frac || a.i - b.i;
+        });
+      let roomLeft = order.reduce(function (s, o) {
+        return s + o.room;
+      }, 0);
+      let k = 0;
+      while (diff > 0 && roomLeft > 0 && k < 200000) {
+        const o = order[k % order.length];
+        if (o.room > 0) {
+          result[o.i] += 1;
+          o.room -= 1;
+          roomLeft -= 1;
+          diff -= 1;
+        }
+        k += 1;
+      }
+    } else if (diff < 0) {
+      const order = ideal
+        .map(function (x, i) {
+          return { i: i, frac: x - Math.floor(x + 1e-9) };
+        })
+        .sort(function (a, b) {
+          return a.frac - b.frac || a.i - b.i;
+        });
+      let left = result.reduce(function (s, v) {
+        return s + v;
+      }, 0);
+      let k = 0;
+      while (diff < 0 && left > 0 && k < 200000) {
+        const idx = order[k % order.length].i;
+        if (result[idx] > 0) {
+          result[idx] -= 1;
+          left -= 1;
+          diff += 1;
+        }
+        k += 1;
+      }
     }
-    return result;
+
+    return result.map(function (v) {
+      return Number((v * step).toFixed(4));
+    });
   }
 
   function plan(input) {
@@ -354,8 +405,10 @@ main { padding: 0 16px 24px; }
     const tasks = input.tasks || [];
     const done = input.done || {};
     const settings = input.settings || {};
-    const bufferDays = Number(settings.bufferDays) || 0;
-    const step = Number(settings.step) > 0 ? Number(settings.step) : 0.5;
+    const rawBuffer = Number(settings.bufferDays);
+    const bufferDays = isFinite(rawBuffer) && rawBuffer > 0 ? Math.floor(rawBuffer) : 0;
+    const rawStep = Number(settings.step);
+    const step = isFinite(rawStep) && rawStep > 0 ? rawStep : 0.5;
 
     const remaining = {};
     const active = [];
@@ -365,6 +418,7 @@ main { padding: 0 16px 24px; }
       const r = Math.max(0, (Number(t.points) || 0) - (Number(done[t.id]) || 0));
       remaining[t.id] = r;
       if (r <= 0) return;
+      if (!isValidISO(t.deadline)) return;
       if (t.deadline < today) {
         overdue.push({ taskId: t.id, remaining: r });
         return;
@@ -385,7 +439,11 @@ main { padding: 0 16px 24px; }
       active.forEach(function (a) {
         if (a.eff > horizon) horizon = a.eff;
       });
-      for (let d = today; d <= horizon; d = addDays(d, 1)) dates.push(d);
+      let guard = 0;
+      for (let d = today; d <= horizon && guard < 3650; d = addDays(d, 1)) {
+        dates.push(d);
+        guard += 1;
+      }
     }
 
     const days = dates.map(function (date) {
@@ -409,9 +467,9 @@ main { padding: 0 16px 24px; }
       if (totalAvail <= 0) return;
 
       const qs = avail.map(function (v) {
-        return (a.r * v) / totalAvail;
+        return Math.min(v, (a.r * v) / totalAvail);
       });
-      const rounded = distribute(qs, step, roundToStep(a.r, step));
+      const rounded = distribute(qs, avail, step, roundToStep(a.r, step));
 
       window.forEach(function (date, i) {
         const pts = rounded[i];
@@ -497,6 +555,26 @@ main { padding: 0 16px 24px; }
     return !!v && typeof v === 'object' && !Array.isArray(v);
   }
 
+  function isValidDeadline(s) {
+    if (typeof s !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(s)) return false;
+    const p = s.split('-').map(Number);
+    const dt = new Date(p[0], p[1] - 1, p[2], 12);
+    return dt.getFullYear() === p[0] && dt.getMonth() === p[1] - 1 && dt.getDate() === p[2];
+  }
+
+  function validTask(t) {
+    return (
+      isPlainObject(t) &&
+      typeof t.id === 'string' &&
+      t.id.length > 0 &&
+      typeof t.name === 'string' &&
+      t.name.length > 0 &&
+      isFinite(Number(t.points)) &&
+      Number(t.points) > 0 &&
+      isValidDeadline(t.deadline)
+    );
+  }
+
   function normalize(obj) {
     if (!isPlainObject(obj)) return null;
     if (obj.version !== 1) return null;
@@ -512,21 +590,34 @@ main { padding: 0 16px 24px; }
       if (!isFinite(s.settings.baseline)) s.settings.baseline = 5;
       if (!(s.settings.step > 0)) s.settings.step = 0.5;
     }
-    s.tasks = obj.tasks;
+    s.tasks = obj.tasks.filter(validTask).map(function (t) {
+      return { id: t.id, name: t.name, points: Number(t.points), deadline: t.deadline };
+    });
     if (isPlainObject(obj.capacityOverrides)) s.capacityOverrides = obj.capacityOverrides;
     if (isPlainObject(obj.logs)) s.logs = obj.logs;
     if (isPlainObject(obj.history)) s.history = obj.history;
     return s;
   }
 
-  function load(storage) {
+  function loadWithStatus(storage) {
+    let raw = null;
     try {
-      const raw = storage.getItem(KEY);
-      if (!raw) return defaultState();
-      return normalize(JSON.parse(raw)) || defaultState();
+      raw = storage && storage.getItem(KEY);
     } catch (e) {
-      return defaultState();
+      return { state: defaultState(), corrupt: false };
     }
+    if (!raw) return { state: defaultState(), corrupt: false };
+    try {
+      const s = normalize(JSON.parse(raw));
+      if (!s) return { state: defaultState(), corrupt: true };
+      return { state: s, corrupt: false };
+    } catch (e) {
+      return { state: defaultState(), corrupt: true };
+    }
+  }
+
+  function load(storage) {
+    return loadWithStatus(storage).state;
   }
 
   function save(state, storage) {
@@ -591,6 +682,7 @@ main { padding: 0 16px 24px; }
     KEY: KEY,
     defaultState: defaultState,
     load: load,
+    loadWithStatus: loadWithStatus,
     save: save,
     newId: newId,
     totalDone: totalDone,
@@ -847,6 +939,11 @@ main { padding: 0 16px 24px; }
 
   function renderBanner(p) {
     const lines = [];
+    if (app.corrupt) {
+      lines.push(
+        '<div class="banner-line warn">本地数据读不出来，已重置为空白（原始内容暂未覆盖）。如果你导出过备份，请到「任务」页导入恢复。</div>'
+      );
+    }
     p.shortfalls.forEach(function (s) {
       lines.push(
         '<div class="banner-line error">排不完：' + escapeHtml(s.deadline) + ' 前需要 ' +
@@ -994,7 +1091,7 @@ main { padding: 0 16px 24px; }
       return d.date === app.today;
     })[0];
     g.WPP.store.snapshotOnce(state, app.today, todayDay ? todayDay.items : []);
-    g.WPP.store.save(state, window.localStorage);
+    if (app.canSave !== false) g.WPP.store.save(state, window.localStorage);
 
     app.plan = p;
     renderSummary(p, state);
@@ -1033,7 +1130,13 @@ main { padding: 0 16px 24px; }
     return '<div class="banner-line error">' + escapeHtml(message) + '</div>';
   }
 
+  function markDirty() {
+    app.canSave = true;
+    app.corrupt = false;
+  }
+
   function addLog(taskId, pts) {
+    markDirty();
     const state = app.state;
     state.logs[app.today] = state.logs[app.today] || {};
     const cur = Number(state.logs[app.today][taskId]) || 0;
@@ -1119,7 +1222,13 @@ main { padding: 0 16px 24px; }
       let pts = a.points;
       if (pts == null) {
         const snap = state.history[today] || {};
-        pts = snap[t.id] != null ? snap[t.id] : app.plan.remaining[t.id] || 0;
+        pts = snap[t.id];
+        if (pts == null) {
+          return {
+            ok: false,
+            message: '今天没安排这项任务，请写明点数：完成 ' + a.name + ' 3',
+          };
+        }
       }
       if (!(pts > 0)) return { ok: false, message: '点数必须大于 0' };
       addLog(t.id, pts);
@@ -1144,6 +1253,7 @@ main { padding: 0 16px 24px; }
     const res = applyAction(r.action);
     if (!res.ok) return showBanner(err(res.message), '');
 
+    markDirty();
     if (r.action.type !== 'done') delete app.state.history[app.today];
     refresh();
   }
@@ -1181,6 +1291,7 @@ main { padding: 0 16px 24px; }
       }
       app.state.capacityOverrides[date] = v;
       delete app.state.history[app.today];
+      markDirty();
       closeSheet();
       refresh();
     }
@@ -1224,6 +1335,7 @@ main { padding: 0 16px 24px; }
       t.points = points;
       t.deadline = deadline;
       delete app.state.history[app.today];
+      markDirty();
       closeSheet();
       refresh();
     });
@@ -1237,6 +1349,7 @@ main { padding: 0 16px 24px; }
         delete app.state.logs[d][t.id];
       });
       delete app.state.history[app.today];
+      markDirty();
       closeSheet();
       refresh();
     });
@@ -1342,6 +1455,7 @@ main { padding: 0 16px 24px; }
   }
 
   app.runCommand = runCommand;
+  app.applyAction = applyAction;
   app.setTab = setTab;
   app.openTaskSheet = openTaskSheet;
   app.openCapacitySheet = openCapacitySheet;
@@ -1350,7 +1464,10 @@ main { padding: 0 16px 24px; }
   g.WPP.app = app;
 
   function boot() {
-    app.state = g.WPP.store.load(window.localStorage);
+    const loaded = g.WPP.store.loadWithStatus(window.localStorage);
+    app.state = loaded.state;
+    app.corrupt = !!loaded.corrupt;
+    app.canSave = !loaded.corrupt;
     bindUI();
     refresh();
   }

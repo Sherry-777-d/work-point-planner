@@ -19,6 +19,26 @@
     return !!v && typeof v === 'object' && !Array.isArray(v);
   }
 
+  function isValidDeadline(s) {
+    if (typeof s !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(s)) return false;
+    const p = s.split('-').map(Number);
+    const dt = new Date(p[0], p[1] - 1, p[2], 12);
+    return dt.getFullYear() === p[0] && dt.getMonth() === p[1] - 1 && dt.getDate() === p[2];
+  }
+
+  function validTask(t) {
+    return (
+      isPlainObject(t) &&
+      typeof t.id === 'string' &&
+      t.id.length > 0 &&
+      typeof t.name === 'string' &&
+      t.name.length > 0 &&
+      isFinite(Number(t.points)) &&
+      Number(t.points) > 0 &&
+      isValidDeadline(t.deadline)
+    );
+  }
+
   function normalize(obj) {
     if (!isPlainObject(obj)) return null;
     if (obj.version !== 1) return null;
@@ -34,21 +54,34 @@
       if (!isFinite(s.settings.baseline)) s.settings.baseline = 5;
       if (!(s.settings.step > 0)) s.settings.step = 0.5;
     }
-    s.tasks = obj.tasks;
+    s.tasks = obj.tasks.filter(validTask).map(function (t) {
+      return { id: t.id, name: t.name, points: Number(t.points), deadline: t.deadline };
+    });
     if (isPlainObject(obj.capacityOverrides)) s.capacityOverrides = obj.capacityOverrides;
     if (isPlainObject(obj.logs)) s.logs = obj.logs;
     if (isPlainObject(obj.history)) s.history = obj.history;
     return s;
   }
 
-  function load(storage) {
+  function loadWithStatus(storage) {
+    let raw = null;
     try {
-      const raw = storage.getItem(KEY);
-      if (!raw) return defaultState();
-      return normalize(JSON.parse(raw)) || defaultState();
+      raw = storage && storage.getItem(KEY);
     } catch (e) {
-      return defaultState();
+      return { state: defaultState(), corrupt: false };
     }
+    if (!raw) return { state: defaultState(), corrupt: false };
+    try {
+      const s = normalize(JSON.parse(raw));
+      if (!s) return { state: defaultState(), corrupt: true };
+      return { state: s, corrupt: false };
+    } catch (e) {
+      return { state: defaultState(), corrupt: true };
+    }
+  }
+
+  function load(storage) {
+    return loadWithStatus(storage).state;
   }
 
   function save(state, storage) {
@@ -113,6 +146,7 @@
     KEY: KEY,
     defaultState: defaultState,
     load: load,
+    loadWithStatus: loadWithStatus,
     save: save,
     newId: newId,
     totalDone: totalDone,

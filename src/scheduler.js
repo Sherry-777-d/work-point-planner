@@ -28,7 +28,19 @@
     const overrides = (settings && settings.overrides) || {};
     const has = Object.prototype.hasOwnProperty.call(overrides, dateStr);
     const raw = has ? overrides[dateStr] : settings && settings.baseline;
-    return Math.max(0, Number(raw) || 0);
+    const n = Number(raw);
+    if (!isFinite(n) || n < 0) return 0;
+    return n;
+  }
+
+  function isValidISO(s) {
+    if (typeof s !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(s)) return false;
+    const parts = s.split('-').map(Number);
+    const y = parts[0];
+    const m = parts[1];
+    const d = parts[2];
+    const dt = new Date(y, m - 1, d, 12);
+    return dt.getFullYear() === y && dt.getMonth() === m - 1 && dt.getDate() === d;
   }
 
   function roundToStep(x, step) {
@@ -36,39 +48,78 @@
     return Number((Math.round(x / step) * step).toFixed(4));
   }
 
-  // 把一组理想配额 qs 按 step 取整，且保证总和等于 target（最大余数法）。
-  function distribute(qs, step, target) {
-    const floors = qs.map(function (q) {
-      return Math.floor(q / step + 1e-9);
+  // 把一组理想配额 qs 按 step 取整（最大余数法），且每天的取整结果不超过当天可用容量 avails。
+  function distribute(qs, avails, step, target) {
+    if (qs.length === 0) return [];
+    const caps = avails.map(function (a) {
+      return Math.max(0, Math.floor(a / step + 1e-9));
     });
-    const result = floors.map(function (f) {
-      return Number((f * step).toFixed(4));
+    const ideal = qs.map(function (q) {
+      return q > 0 && isFinite(q) ? q / step : 0;
     });
-    let sum = result.reduce(function (s, v) {
+    const result = ideal.map(function (x, i) {
+      return Math.min(Math.floor(x + 1e-9), caps[i]);
+    });
+    const baseSum = result.reduce(function (s, v) {
       return s + v;
     }, 0);
-    let diff = Math.round((target - sum) / step);
-    if (diff === 0 || qs.length === 0) return result;
+    const capSum = caps.reduce(function (s, v) {
+      return s + v;
+    }, 0);
+    const targetSteps = Math.min(Math.max(0, Math.round(target / step)), capSum);
+    let diff = targetSteps - baseSum;
 
-    const upward = diff > 0;
-    const order = qs
-      .map(function (q, i) {
-        return { i: i, frac: q / step - floors[i] };
-      })
-      .sort(function (a, b) {
-        const byFrac = upward ? b.frac - a.frac : a.frac - b.frac;
-        return byFrac !== 0 ? byFrac : a.i - b.i;
-      });
-
-    let k = 0;
-    while (diff !== 0) {
-      const idx = order[k % order.length].i;
-      const delta = upward ? step : -step;
-      result[idx] = Number(Math.max(0, result[idx] + delta).toFixed(4));
-      diff += upward ? -1 : 1;
-      k++;
+    if (diff > 0) {
+      const order = ideal
+        .map(function (x, i) {
+          return { i: i, frac: x - Math.floor(x + 1e-9), room: caps[i] - result[i] };
+        })
+        .filter(function (o) {
+          return o.room > 0;
+        })
+        .sort(function (a, b) {
+          return b.frac - a.frac || a.i - b.i;
+        });
+      let roomLeft = order.reduce(function (s, o) {
+        return s + o.room;
+      }, 0);
+      let k = 0;
+      while (diff > 0 && roomLeft > 0 && k < 200000) {
+        const o = order[k % order.length];
+        if (o.room > 0) {
+          result[o.i] += 1;
+          o.room -= 1;
+          roomLeft -= 1;
+          diff -= 1;
+        }
+        k += 1;
+      }
+    } else if (diff < 0) {
+      const order = ideal
+        .map(function (x, i) {
+          return { i: i, frac: x - Math.floor(x + 1e-9) };
+        })
+        .sort(function (a, b) {
+          return a.frac - b.frac || a.i - b.i;
+        });
+      let left = result.reduce(function (s, v) {
+        return s + v;
+      }, 0);
+      let k = 0;
+      while (diff < 0 && left > 0 && k < 200000) {
+        const idx = order[k % order.length].i;
+        if (result[idx] > 0) {
+          result[idx] -= 1;
+          left -= 1;
+          diff += 1;
+        }
+        k += 1;
+      }
     }
-    return result;
+
+    return result.map(function (v) {
+      return Number((v * step).toFixed(4));
+    });
   }
 
   function plan(input) {
@@ -76,8 +127,10 @@
     const tasks = input.tasks || [];
     const done = input.done || {};
     const settings = input.settings || {};
-    const bufferDays = Number(settings.bufferDays) || 0;
-    const step = Number(settings.step) > 0 ? Number(settings.step) : 0.5;
+    const rawBuffer = Number(settings.bufferDays);
+    const bufferDays = isFinite(rawBuffer) && rawBuffer > 0 ? Math.floor(rawBuffer) : 0;
+    const rawStep = Number(settings.step);
+    const step = isFinite(rawStep) && rawStep > 0 ? rawStep : 0.5;
 
     const remaining = {};
     const active = [];
@@ -87,6 +140,7 @@
       const r = Math.max(0, (Number(t.points) || 0) - (Number(done[t.id]) || 0));
       remaining[t.id] = r;
       if (r <= 0) return;
+      if (!isValidISO(t.deadline)) return;
       if (t.deadline < today) {
         overdue.push({ taskId: t.id, remaining: r });
         return;
@@ -107,7 +161,11 @@
       active.forEach(function (a) {
         if (a.eff > horizon) horizon = a.eff;
       });
-      for (let d = today; d <= horizon; d = addDays(d, 1)) dates.push(d);
+      let guard = 0;
+      for (let d = today; d <= horizon && guard < 3650; d = addDays(d, 1)) {
+        dates.push(d);
+        guard += 1;
+      }
     }
 
     const days = dates.map(function (date) {
@@ -131,9 +189,9 @@
       if (totalAvail <= 0) return;
 
       const qs = avail.map(function (v) {
-        return (a.r * v) / totalAvail;
+        return Math.min(v, (a.r * v) / totalAvail);
       });
-      const rounded = distribute(qs, step, roundToStep(a.r, step));
+      const rounded = distribute(qs, avail, step, roundToStep(a.r, step));
 
       window.forEach(function (date, i) {
         const pts = rounded[i];
