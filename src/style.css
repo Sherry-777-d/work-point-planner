@@ -387,6 +387,22 @@ main { padding: 0 0 16px; }
   color: var(--text);
 }
 
+.add-btn {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: calc(100% - 32px);
+  margin: 16px 16px 4px;
+  height: 52px;
+  border: 0;
+  border-radius: 16px;
+  background: var(--card);
+  color: var(--accent);
+  font-size: 15px;
+  font-weight: 700;
+  box-shadow: var(--shadow);
+}
+
 .tools { display: flex; gap: 8px; margin: 16px 16px 0; }
 .tools button {
   flex: 1;

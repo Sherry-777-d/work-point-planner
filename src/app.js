@@ -218,12 +218,14 @@
 
   function renderTasks(p, state) {
     const box = el('view-tasks');
+    const addBtn = '<button class="add-btn" data-act="add">＋ 新建任务</button>';
     if (state.tasks.length === 0) {
-      box.innerHTML = '<div class="empty">还没有任务</div>' + TOOLS_HTML;
+      box.innerHTML =
+        addBtn + '<div class="empty">还没有任务，点上面的按钮新建</div>' + TOOLS_HTML;
       return;
     }
     const done = doneOf(state);
-    let html = '';
+    let html = addBtn;
     if (p.overdue.length > 0) {
       html += '<div class="section-title">逾期</div>';
       p.overdue.forEach(function (o) {
@@ -502,27 +504,41 @@
     el('capSave').addEventListener('click', save);
   }
 
+  function defaultDeadline() {
+    const state = app.state;
+    if (state.tasks.length === 0) return g.WPP.scheduler.addDays(app.today, 7);
+    return state.tasks.reduce(function (max, t) {
+      return t.deadline > max ? t.deadline : max;
+    }, state.tasks[0].deadline);
+  }
+
   function openTaskSheet(taskId) {
-    const t = app.state.tasks.filter(function (x) {
+    const isNew = !taskId;
+    const found = app.state.tasks.filter(function (x) {
       return x.id === taskId;
     })[0];
-    if (!t) return;
-    const done = g.WPP.store.totalDone(app.state.logs, t.id);
+    if (!isNew && !found) return;
+    const t = isNew
+      ? { name: '', points: 1, start: '', deadline: defaultDeadline() }
+      : found;
+    const done = isNew ? 0 : g.WPP.store.totalDone(app.state.logs, t.id);
 
     openSheet(
-      '<h3>编辑任务</h3>' +
-      '<label>名称<input id="tName" type="text" value="' + escapeHtml(t.name) + '"></label>' +
+      '<h3>' + (isNew ? '新建任务' : '编辑任务') + '</h3>' +
+      '<label>名称<input id="tName" type="text" value="' + escapeHtml(t.name) + '" placeholder="例如 写报告"></label>' +
       '<label>总点数<input id="tPoints" type="number" min="0" step="' +
         fmtNum(app.state.settings.step) + '" value="' + fmtNum(t.points) + '"></label>' +
       '<label>开始日（可留空）<input id="tStart" type="date" value="' +
         escapeHtml(t.start || '') + '"></label>' +
       '<label>截止日<input id="tDeadline" type="date" value="' + escapeHtml(t.deadline) + '"></label>' +
-      '<div class="hint">已完成 ' + fmtNum(done) + ' 点</div>' +
+      (isNew ? '' : '<div class="hint">已完成 ' + fmtNum(done) + ' 点</div>') +
       '<div class="sheet-actions">' +
       '<button data-close>取消</button>' +
-      '<button id="tDelete" class="danger">删除</button>' +
-      '<button id="tSave" class="primary">保存</button></div>'
+      (isNew ? '' : '<button id="tDelete" class="danger">删除</button>') +
+      '<button id="tSave" class="primary">' + (isNew ? '创建' : '保存') + '</button></div>'
     );
+
+    if (isNew) el('tName').focus();
 
     el('tSave').addEventListener('click', function () {
       const name = el('tName').value.trim();
@@ -531,20 +547,34 @@
       const deadline = el('tDeadline').value;
       if (!name) return showBanner(err('任务名不能为空'), '');
       if (!(points > 0)) return showBanner(err('点数必须大于 0'), '');
-      if (points < done) return showBanner(err('点数不能小于已完成量 ' + fmtNum(done)), '');
       if (!deadline) return showBanner(err('请选择截止日'), '');
       if (start && start > deadline) return showBanner(err('开始日不能晚于截止日'), '');
-      const dup = findByName(name);
-      if (dup && dup.id !== t.id) return showBanner(err('任务名重复：' + name), '');
-      t.name = name;
-      t.points = points;
-      t.start = start;
-      t.deadline = deadline;
+
+      if (isNew) {
+        const res = applyAction({
+          type: 'add',
+          name: name,
+          points: points,
+          start: start,
+          deadline: deadline,
+        });
+        if (!res.ok) return showBanner(err(res.message), '');
+      } else {
+        if (points < done) return showBanner(err('点数不能小于已完成量 ' + fmtNum(done)), '');
+        const dup = findByName(name);
+        if (dup && dup.id !== t.id) return showBanner(err('任务名重复：' + name), '');
+        t.name = name;
+        t.points = points;
+        t.start = start;
+        t.deadline = deadline;
+      }
       delete app.state.history[app.today];
       markDirty();
       closeSheet();
       refresh();
     });
+
+    if (isNew) return;
 
     el('tDelete').addEventListener('click', function () {
       if (done > 0 && !window.confirm('这会一并删除该任务的完成记录，确定？')) return;
@@ -648,6 +678,7 @@
         const kind = act.getAttribute('data-act');
         if (kind === 'export') return exportData();
         if (kind === 'import') return el('fileImport').click();
+        if (kind === 'add') return openTaskSheet(null);
       }
       const card = e.target.closest('[data-task]');
       if (card) openTaskSheet(card.getAttribute('data-task'));
