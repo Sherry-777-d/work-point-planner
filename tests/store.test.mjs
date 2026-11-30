@@ -22,7 +22,7 @@ test('defaultState has the documented shape', () => {
 test('save then load round-trips', () => {
   const st = mem();
   const s = W.defaultState();
-  s.tasks.push({ id: 't1', name: 'A', points: 10, deadline: '2026-12-05' });
+  s.tasks.push({ id: 't1', name: 'A', points: 10, start: '', deadline: '2026-12-05' });
   W.save(s, st);
   assert.deepEqual(W.load(st), s);
 });
@@ -47,7 +47,7 @@ test('snapshotOnce never overwrites an existing day', () => {
 
 test('export then import round-trips', () => {
   const s = W.defaultState();
-  s.tasks.push({ id: 't1', name: 'A', points: 10, deadline: '2026-12-05' });
+  s.tasks.push({ id: 't1', name: 'A', points: 10, start: '', deadline: '2026-12-05' });
   const r = W.importJSON(W.exportJSON(s));
   assert.equal(r.ok, true);
   assert.deepEqual(r.state.tasks, s.tasks);

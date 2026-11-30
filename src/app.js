@@ -246,8 +246,9 @@
         '<div class="card-title"><span class="dot" style="background:' + colorFor(t.id) + '"></span>' +
         escapeHtml(t.name) + '</div>' +
         '<div class="bar"><i style="width:' + pct.toFixed(0) + '%;background:' + colorFor(t.id) + '"></i></div>' +
-        '<div class="card-meta">' + fmtNum(d) + '/' + fmtNum(t.points) + ' 点 · 截止 ' +
-        escapeHtml(t.deadline) + ' · 剩 ' + fmtNum(p.remaining[t.id] || 0) + '</div>' +
+        '<div class="card-meta">' + fmtNum(d) + '/' + fmtNum(t.points) + ' 点 · ' +
+        (t.start ? escapeHtml(t.start.slice(5)) + ' 起 · ' : '') +
+        '截止 ' + escapeHtml(t.deadline.slice(5)) + ' · 剩 ' + fmtNum(p.remaining[t.id] || 0) + '</div>' +
         '</div>';
     });
     html += TOOLS_HTML;
@@ -281,6 +282,7 @@
 
   const HELP = [
     '加 名称 点数 [日期]　例：加 写报告 8 12/5',
+    '加 名称 点数 12/3至12/10　从 12/3 开始，12/10 截止',
     '改 名称 [点数] [日期]',
     '删 名称',
     '容量 日期 点数　例：容量 12/3 2',
@@ -338,10 +340,15 @@
           deadline = g.WPP.scheduler.addDays(today, 7);
         }
       }
+      const start = a.start || '';
+      if (start && start > deadline) {
+        return { ok: false, message: '开始日不能晚于截止日' };
+      }
       state.tasks.push({
         id: g.WPP.store.newId(state),
         name: a.name,
         points: a.points,
+        start: start,
         deadline: deadline,
       });
       return { ok: true };
@@ -354,9 +361,15 @@
       if (a.points != null) {
         if (!(a.points > 0)) return { ok: false, message: '点数必须大于 0' };
         if (a.points < done) return { ok: false, message: '点数不能小于已完成量 ' + fmtNum(done) };
-        t.points = a.points;
       }
-      if (a.deadline) t.deadline = a.deadline;
+      const nextDeadline = a.deadline || t.deadline;
+      const nextStart = a.start !== undefined ? a.start : t.start || '';
+      if (nextStart && nextStart > nextDeadline) {
+        return { ok: false, message: '开始日不能晚于截止日' };
+      }
+      if (a.points != null) t.points = a.points;
+      t.deadline = nextDeadline;
+      t.start = nextStart;
       return { ok: true };
     }
 
@@ -501,6 +514,8 @@
       '<label>名称<input id="tName" type="text" value="' + escapeHtml(t.name) + '"></label>' +
       '<label>总点数<input id="tPoints" type="number" min="0" step="' +
         fmtNum(app.state.settings.step) + '" value="' + fmtNum(t.points) + '"></label>' +
+      '<label>开始日（可留空）<input id="tStart" type="date" value="' +
+        escapeHtml(t.start || '') + '"></label>' +
       '<label>截止日<input id="tDeadline" type="date" value="' + escapeHtml(t.deadline) + '"></label>' +
       '<div class="hint">已完成 ' + fmtNum(done) + ' 点</div>' +
       '<div class="sheet-actions">' +
@@ -512,15 +527,18 @@
     el('tSave').addEventListener('click', function () {
       const name = el('tName').value.trim();
       const points = Number(el('tPoints').value);
+      const start = el('tStart').value;
       const deadline = el('tDeadline').value;
       if (!name) return showBanner(err('任务名不能为空'), '');
       if (!(points > 0)) return showBanner(err('点数必须大于 0'), '');
       if (points < done) return showBanner(err('点数不能小于已完成量 ' + fmtNum(done)), '');
       if (!deadline) return showBanner(err('请选择截止日'), '');
+      if (start && start > deadline) return showBanner(err('开始日不能晚于截止日'), '');
       const dup = findByName(name);
       if (dup && dup.id !== t.id) return showBanner(err('任务名重复：' + name), '');
       t.name = name;
       t.points = points;
+      t.start = start;
       t.deadline = deadline;
       delete app.state.history[app.today];
       markDirty();

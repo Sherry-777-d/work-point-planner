@@ -141,17 +141,22 @@
       remaining[t.id] = r;
       if (r <= 0) return;
       if (!isValidISO(t.deadline)) return;
+      if (t.start && !isValidISO(t.start)) return;
       if (t.deadline < today) {
         overdue.push({ taskId: t.id, remaining: r });
         return;
       }
       let eff = addDays(t.deadline, -bufferDays);
       if (eff < today) eff = today;
-      active.push({ task: t, r: r, eff: eff });
+      const from = t.start && t.start > today ? t.start : today;
+      if (from > eff) return;
+      active.push({ task: t, r: r, eff: eff, from: from });
     });
 
+    // 截止日早的先排；同一天截止时，开始得晚的（窗口更窄）先占容量，避免被长任务挤掉。
     active.sort(function (a, b) {
       if (a.eff !== b.eff) return a.eff < b.eff ? -1 : 1;
+      if (a.from !== b.from) return a.from > b.from ? -1 : 1;
       return a.task.id < b.task.id ? -1 : 1;
     });
 
@@ -178,8 +183,10 @@
     const claimed = {};
 
     active.forEach(function (a) {
+      const first = indexOf[a.from];
       const last = indexOf[a.eff];
-      const window = dates.slice(0, last + 1);
+      if (first == null || last == null) return;
+      const window = dates.slice(first, last + 1);
       const avail = window.map(function (d) {
         return Math.max(0, capacityOf(d, settings) - (claimed[d] || 0));
       });
@@ -203,37 +210,44 @@
       });
     });
 
+    // 可行性：对每个截止日，再按各个开始日切分区间检查。
+    // 任务是可抢占的，但开始日之前的容量它用不上，所以要逐个窗口算。
     const shortfalls = [];
-    if (active.length > 0) {
-      const deadlines = active
-        .map(function (a) {
-          return a.eff;
-        })
-        .filter(function (d, i, arr) {
-          return arr.indexOf(d) === i;
-        })
-        .sort();
-      deadlines.forEach(function (d) {
+    const deadlines = [];
+    const starts = [];
+    active.forEach(function (a) {
+      if (deadlines.indexOf(a.eff) < 0) deadlines.push(a.eff);
+      if (starts.indexOf(a.from) < 0) starts.push(a.from);
+    });
+    deadlines.sort();
+    starts.sort();
+
+    deadlines.forEach(function (d) {
+      let worst = null;
+      starts.forEach(function (s) {
+        if (s > d) return;
         const need = active
           .filter(function (a) {
-            return a.eff <= d;
+            return a.eff <= d && a.from >= s;
           })
-          .reduce(function (s, a) {
-            return s + a.r;
+          .reduce(function (sum, a) {
+            return sum + a.r;
           }, 0);
+        if (need <= 0) return;
         let available = 0;
-        for (let u = today; u <= d; u = addDays(u, 1)) available += capacityOf(u, settings);
+        for (let u = s; u <= d; u = addDays(u, 1)) available += capacityOf(u, settings);
         const gap = Number((need - available).toFixed(4));
-        if (gap > 0) {
-          shortfalls.push({
+        if (gap > 0 && (!worst || gap > worst.gap)) {
+          worst = {
             deadline: d,
             need: Number(need.toFixed(4)),
             available: Number(available.toFixed(4)),
             gap: gap,
-          });
+          };
         }
       });
-    }
+      if (worst) shortfalls.push(worst);
+    });
 
     return {
       days: days,

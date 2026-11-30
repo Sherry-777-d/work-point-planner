@@ -41,6 +41,17 @@
     return y + '-' + pad2(m) + '-' + pad2(d);
   }
 
+  // 12/5至12/10 或 12/5~12/10 → { start, deadline }
+  function parseDateRange(tk, today) {
+    const parts = String(tk).split(/[~至]/);
+    if (parts.length !== 2) return null;
+    const start = parseDateToken(parts[0], today);
+    const end = parseDateToken(parts[1], today);
+    if (!start || !end) return { invalid: true };
+    if (start > end) return { reversed: true };
+    return { start: start, deadline: end };
+  }
+
   function looksLikeDate(tk) {
     return /[\/\-]/.test(tk) || /^(今天|明天|后天|周|星期)/.test(tk) || /天后$/.test(tk);
   }
@@ -127,11 +138,20 @@
     if (cmd === 'delete') return { ok: true, action: { type: 'delete', name: name } };
 
     let points;
+    let start;
     let deadline;
     for (let i = 2; i < tokens.length; i++) {
       const tk = tokens[i];
       if (NUM.test(tk)) {
         points = Number(tk);
+        continue;
+      }
+      const range = parseDateRange(tk, today);
+      if (range) {
+        if (range.reversed) return { ok: false, message: '日期范围反了：开始日不能晚于截止日' };
+        if (range.invalid) return { ok: false, message: '日期看不懂，试试 12/5至12/10' };
+        start = range.start;
+        deadline = range.deadline;
         continue;
       }
       const d = parseDateToken(tk, today);
@@ -153,7 +173,10 @@
 
     if (cmd === 'done') return { ok: true, action: { type: 'done', name: name, points: points } };
 
-    return { ok: true, action: { type: cmd, name: name, points: points, deadline: deadline } };
+    return {
+      ok: true,
+      action: { type: cmd, name: name, points: points, start: start, deadline: deadline },
+    };
   }
 
   g.WPP = g.WPP || {};

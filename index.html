@@ -577,17 +577,22 @@ main { padding: 0 0 16px; }
       remaining[t.id] = r;
       if (r <= 0) return;
       if (!isValidISO(t.deadline)) return;
+      if (t.start && !isValidISO(t.start)) return;
       if (t.deadline < today) {
         overdue.push({ taskId: t.id, remaining: r });
         return;
       }
       let eff = addDays(t.deadline, -bufferDays);
       if (eff < today) eff = today;
-      active.push({ task: t, r: r, eff: eff });
+      const from = t.start && t.start > today ? t.start : today;
+      if (from > eff) return;
+      active.push({ task: t, r: r, eff: eff, from: from });
     });
 
+    // 截止日早的先排；同一天截止时，开始得晚的（窗口更窄）先占容量，避免被长任务挤掉。
     active.sort(function (a, b) {
       if (a.eff !== b.eff) return a.eff < b.eff ? -1 : 1;
+      if (a.from !== b.from) return a.from > b.from ? -1 : 1;
       return a.task.id < b.task.id ? -1 : 1;
     });
 
@@ -614,8 +619,10 @@ main { padding: 0 0 16px; }
     const claimed = {};
 
     active.forEach(function (a) {
+      const first = indexOf[a.from];
       const last = indexOf[a.eff];
-      const window = dates.slice(0, last + 1);
+      if (first == null || last == null) return;
+      const window = dates.slice(first, last + 1);
       const avail = window.map(function (d) {
         return Math.max(0, capacityOf(d, settings) - (claimed[d] || 0));
       });
@@ -639,37 +646,44 @@ main { padding: 0 0 16px; }
       });
     });
 
+    // 可行性：对每个截止日，再按各个开始日切分区间检查。
+    // 任务是可抢占的，但开始日之前的容量它用不上，所以要逐个窗口算。
     const shortfalls = [];
-    if (active.length > 0) {
-      const deadlines = active
-        .map(function (a) {
-          return a.eff;
-        })
-        .filter(function (d, i, arr) {
-          return arr.indexOf(d) === i;
-        })
-        .sort();
-      deadlines.forEach(function (d) {
+    const deadlines = [];
+    const starts = [];
+    active.forEach(function (a) {
+      if (deadlines.indexOf(a.eff) < 0) deadlines.push(a.eff);
+      if (starts.indexOf(a.from) < 0) starts.push(a.from);
+    });
+    deadlines.sort();
+    starts.sort();
+
+    deadlines.forEach(function (d) {
+      let worst = null;
+      starts.forEach(function (s) {
+        if (s > d) return;
         const need = active
           .filter(function (a) {
-            return a.eff <= d;
+            return a.eff <= d && a.from >= s;
           })
-          .reduce(function (s, a) {
-            return s + a.r;
+          .reduce(function (sum, a) {
+            return sum + a.r;
           }, 0);
+        if (need <= 0) return;
         let available = 0;
-        for (let u = today; u <= d; u = addDays(u, 1)) available += capacityOf(u, settings);
+        for (let u = s; u <= d; u = addDays(u, 1)) available += capacityOf(u, settings);
         const gap = Number((need - available).toFixed(4));
-        if (gap > 0) {
-          shortfalls.push({
+        if (gap > 0 && (!worst || gap > worst.gap)) {
+          worst = {
             deadline: d,
             need: Number(need.toFixed(4)),
             available: Number(available.toFixed(4)),
             gap: gap,
-          });
+          };
         }
       });
-    }
+      if (worst) shortfalls.push(worst);
+    });
 
     return {
       days: days,
@@ -729,7 +743,9 @@ main { padding: 0 0 16px; }
       t.name.length > 0 &&
       isFinite(Number(t.points)) &&
       Number(t.points) > 0 &&
-      isValidDeadline(t.deadline)
+      isValidDeadline(t.deadline) &&
+      (t.start == null || t.start === '' || (typeof t.start === 'string' && isValidDeadline(t.start))) &&
+      (!t.start || t.start <= t.deadline)
     );
   }
 
@@ -752,7 +768,13 @@ main { padding: 0 0 16px; }
     // v1 没有改步长的入口，存着的 0.5 只是旧默认值，统一升级为整点。
     if (legacy) s.settings.step = 1;
     s.tasks = obj.tasks.filter(validTask).map(function (t) {
-      return { id: t.id, name: t.name, points: Number(t.points), deadline: t.deadline };
+      return {
+        id: t.id,
+        name: t.name,
+        points: Number(t.points),
+        start: t.start || '',
+        deadline: t.deadline,
+      };
     });
     if (isPlainObject(obj.capacityOverrides)) s.capacityOverrides = obj.capacityOverrides;
     if (isPlainObject(obj.logs)) s.logs = JSON.parse(JSON.stringify(obj.logs));
@@ -907,6 +929,17 @@ main { padding: 0 0 16px; }
     return y + '-' + pad2(m) + '-' + pad2(d);
   }
 
+  // 12/5至12/10 或 12/5~12/10 → { start, deadline }
+  function parseDateRange(tk, today) {
+    const parts = String(tk).split(/[~至]/);
+    if (parts.length !== 2) return null;
+    const start = parseDateToken(parts[0], today);
+    const end = parseDateToken(parts[1], today);
+    if (!start || !end) return { invalid: true };
+    if (start > end) return { reversed: true };
+    return { start: start, deadline: end };
+  }
+
   function looksLikeDate(tk) {
     return /[\/\-]/.test(tk) || /^(今天|明天|后天|周|星期)/.test(tk) || /天后$/.test(tk);
   }
@@ -993,11 +1026,20 @@ main { padding: 0 0 16px; }
     if (cmd === 'delete') return { ok: true, action: { type: 'delete', name: name } };
 
     let points;
+    let start;
     let deadline;
     for (let i = 2; i < tokens.length; i++) {
       const tk = tokens[i];
       if (NUM.test(tk)) {
         points = Number(tk);
+        continue;
+      }
+      const range = parseDateRange(tk, today);
+      if (range) {
+        if (range.reversed) return { ok: false, message: '日期范围反了：开始日不能晚于截止日' };
+        if (range.invalid) return { ok: false, message: '日期看不懂，试试 12/5至12/10' };
+        start = range.start;
+        deadline = range.deadline;
         continue;
       }
       const d = parseDateToken(tk, today);
@@ -1019,7 +1061,10 @@ main { padding: 0 0 16px; }
 
     if (cmd === 'done') return { ok: true, action: { type: 'done', name: name, points: points } };
 
-    return { ok: true, action: { type: cmd, name: name, points: points, deadline: deadline } };
+    return {
+      ok: true,
+      action: { type: cmd, name: name, points: points, start: start, deadline: deadline },
+    };
   }
 
   g.WPP = g.WPP || {};
@@ -1278,8 +1323,9 @@ main { padding: 0 0 16px; }
         '<div class="card-title"><span class="dot" style="background:' + colorFor(t.id) + '"></span>' +
         escapeHtml(t.name) + '</div>' +
         '<div class="bar"><i style="width:' + pct.toFixed(0) + '%;background:' + colorFor(t.id) + '"></i></div>' +
-        '<div class="card-meta">' + fmtNum(d) + '/' + fmtNum(t.points) + ' 点 · 截止 ' +
-        escapeHtml(t.deadline) + ' · 剩 ' + fmtNum(p.remaining[t.id] || 0) + '</div>' +
+        '<div class="card-meta">' + fmtNum(d) + '/' + fmtNum(t.points) + ' 点 · ' +
+        (t.start ? escapeHtml(t.start.slice(5)) + ' 起 · ' : '') +
+        '截止 ' + escapeHtml(t.deadline.slice(5)) + ' · 剩 ' + fmtNum(p.remaining[t.id] || 0) + '</div>' +
         '</div>';
     });
     html += TOOLS_HTML;
@@ -1313,6 +1359,7 @@ main { padding: 0 0 16px; }
 
   const HELP = [
     '加 名称 点数 [日期]　例：加 写报告 8 12/5',
+    '加 名称 点数 12/3至12/10　从 12/3 开始，12/10 截止',
     '改 名称 [点数] [日期]',
     '删 名称',
     '容量 日期 点数　例：容量 12/3 2',
@@ -1370,10 +1417,15 @@ main { padding: 0 0 16px; }
           deadline = g.WPP.scheduler.addDays(today, 7);
         }
       }
+      const start = a.start || '';
+      if (start && start > deadline) {
+        return { ok: false, message: '开始日不能晚于截止日' };
+      }
       state.tasks.push({
         id: g.WPP.store.newId(state),
         name: a.name,
         points: a.points,
+        start: start,
         deadline: deadline,
       });
       return { ok: true };
@@ -1386,9 +1438,15 @@ main { padding: 0 0 16px; }
       if (a.points != null) {
         if (!(a.points > 0)) return { ok: false, message: '点数必须大于 0' };
         if (a.points < done) return { ok: false, message: '点数不能小于已完成量 ' + fmtNum(done) };
-        t.points = a.points;
       }
-      if (a.deadline) t.deadline = a.deadline;
+      const nextDeadline = a.deadline || t.deadline;
+      const nextStart = a.start !== undefined ? a.start : t.start || '';
+      if (nextStart && nextStart > nextDeadline) {
+        return { ok: false, message: '开始日不能晚于截止日' };
+      }
+      if (a.points != null) t.points = a.points;
+      t.deadline = nextDeadline;
+      t.start = nextStart;
       return { ok: true };
     }
 
@@ -1533,6 +1591,8 @@ main { padding: 0 0 16px; }
       '<label>名称<input id="tName" type="text" value="' + escapeHtml(t.name) + '"></label>' +
       '<label>总点数<input id="tPoints" type="number" min="0" step="' +
         fmtNum(app.state.settings.step) + '" value="' + fmtNum(t.points) + '"></label>' +
+      '<label>开始日（可留空）<input id="tStart" type="date" value="' +
+        escapeHtml(t.start || '') + '"></label>' +
       '<label>截止日<input id="tDeadline" type="date" value="' + escapeHtml(t.deadline) + '"></label>' +
       '<div class="hint">已完成 ' + fmtNum(done) + ' 点</div>' +
       '<div class="sheet-actions">' +
@@ -1544,15 +1604,18 @@ main { padding: 0 0 16px; }
     el('tSave').addEventListener('click', function () {
       const name = el('tName').value.trim();
       const points = Number(el('tPoints').value);
+      const start = el('tStart').value;
       const deadline = el('tDeadline').value;
       if (!name) return showBanner(err('任务名不能为空'), '');
       if (!(points > 0)) return showBanner(err('点数必须大于 0'), '');
       if (points < done) return showBanner(err('点数不能小于已完成量 ' + fmtNum(done)), '');
       if (!deadline) return showBanner(err('请选择截止日'), '');
+      if (start && start > deadline) return showBanner(err('开始日不能晚于截止日'), '');
       const dup = findByName(name);
       if (dup && dup.id !== t.id) return showBanner(err('任务名重复：' + name), '');
       t.name = name;
       t.points = points;
+      t.start = start;
       t.deadline = deadline;
       delete app.state.history[app.today];
       markDirty();

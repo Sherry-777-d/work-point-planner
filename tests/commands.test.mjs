@@ -9,14 +9,14 @@ const ctx = { today: '2026-12-01' };
 test('加 with points and date', () => {
   assert.deepEqual(P('加 写报告 8 12/5', ctx), {
     ok: true,
-    action: { type: 'add', name: '写报告', points: 8, deadline: '2026-12-05' },
+    action: { type: 'add', name: '写报告', points: 8, start: undefined, deadline: '2026-12-05' },
   });
 });
 
 test('加 without a date leaves deadline undefined', () => {
   assert.deepEqual(P('加 综述 8', ctx), {
     ok: true,
-    action: { type: 'add', name: '综述', points: 8, deadline: undefined },
+    action: { type: 'add', name: '综述', points: 8, start: undefined, deadline: undefined },
   });
 });
 
@@ -27,10 +27,10 @@ test('relative date words resolve against today', () => {
 
 test('edit keeps unspecified fields undefined', () => {
   assert.deepEqual(P('改 写报告 10', ctx).action, {
-    type: 'edit', name: '写报告', points: 10, deadline: undefined,
+    type: 'edit', name: '写报告', points: 10, start: undefined, deadline: undefined,
   });
   assert.deepEqual(P('改 写报告 12/9', ctx).action, {
-    type: 'edit', name: '写报告', points: undefined, deadline: '2026-12-09',
+    type: 'edit', name: '写报告', points: undefined, start: undefined, deadline: '2026-12-09',
   });
 });
 

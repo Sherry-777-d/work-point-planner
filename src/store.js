@@ -35,7 +35,9 @@
       t.name.length > 0 &&
       isFinite(Number(t.points)) &&
       Number(t.points) > 0 &&
-      isValidDeadline(t.deadline)
+      isValidDeadline(t.deadline) &&
+      (t.start == null || t.start === '' || (typeof t.start === 'string' && isValidDeadline(t.start))) &&
+      (!t.start || t.start <= t.deadline)
     );
   }
 
@@ -58,7 +60,13 @@
     // v1 没有改步长的入口，存着的 0.5 只是旧默认值，统一升级为整点。
     if (legacy) s.settings.step = 1;
     s.tasks = obj.tasks.filter(validTask).map(function (t) {
-      return { id: t.id, name: t.name, points: Number(t.points), deadline: t.deadline };
+      return {
+        id: t.id,
+        name: t.name,
+        points: Number(t.points),
+        start: t.start || '',
+        deadline: t.deadline,
+      };
     });
     if (isPlainObject(obj.capacityOverrides)) s.capacityOverrides = obj.capacityOverrides;
     if (isPlainObject(obj.logs)) s.logs = JSON.parse(JSON.stringify(obj.logs));
