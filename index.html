@@ -1,0 +1,57 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#ffffff">
+<title>工作点排期器</title>
+<style>body { font-family: system-ui; margin: 0; }
+</style>
+</head>
+<body>
+<header id="topbar">
+  <div class="brand">工作点排期器</div>
+  <div id="summary"></div>
+</header>
+<div id="banner" hidden></div>
+<form id="cmdbar"><input id="cmdInput" placeholder="输入命令，如：加 综述 8 12/6" autocomplete="off"><button type="submit">执行</button></form>
+<main>
+  <section id="view-today"></section>
+  <section id="view-agenda" hidden></section>
+  <section id="view-tasks" hidden></section>
+</main>
+<nav id="tabs">
+  <button data-tab="today" class="on">今天</button>
+  <button data-tab="agenda">全部日程</button>
+  <button data-tab="tasks">任务</button>
+</nav>
+<div id="sheet" hidden></div>
+<script>(function (g) {
+  'use strict';
+  g.WPP = g.WPP || {};
+  g.WPP.scheduler = {};
+})(typeof window !== 'undefined' ? window : globalThis);
+
+;
+(function (g) {
+  'use strict';
+  g.WPP = g.WPP || {};
+  g.WPP.store = {};
+})(typeof window !== 'undefined' ? window : globalThis);
+
+;
+(function (g) {
+  'use strict';
+  g.WPP = g.WPP || {};
+  g.WPP.commands = {};
+})(typeof window !== 'undefined' ? window : globalThis);
+
+;
+(function (g) {
+  'use strict';
+  g.WPP = g.WPP || {};
+  g.WPP.app = {};
+})(typeof window !== 'undefined' ? window : globalThis);
+</script>
+</body>
+</html>
