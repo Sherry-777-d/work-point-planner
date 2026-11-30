@@ -1,0 +1,56 @@
+<!doctype html>
+<html lang="zh-CN"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<style>
+  *{box-sizing:border-box}
+  body{margin:0;background:#eef0f6;color:#14161d;font:16px/1.5 -apple-system,"PingFang SC",sans-serif;padding-bottom:80px}
+  .hero{padding:18px 16px 10px}
+  .brand{font-size:26px;font-weight:800;letter-spacing:-.03em}
+  .chips{display:flex;gap:8px;margin-top:10px}
+  .chip{background:#fff;border-radius:999px;padding:7px 14px;font-size:13px;font-weight:600;box-shadow:0 1px 2px rgba(20,30,60,.06)}
+  .chip b{font-size:15px}
+  .cmd{margin:12px 16px;display:flex;gap:8px}
+  .cmd input{flex:1;border:0;border-radius:14px;padding:13px 15px;font-size:15px;background:#fff;box-shadow:0 1px 2px rgba(20,30,60,.06);outline:none}
+  .cmd button{border:0;border-radius:14px;background:#14161d;color:#fff;font-size:14px;font-weight:600;padding:0 18px}
+  .card{margin:12px 16px;background:#fff;border-radius:20px;padding:16px 16px 8px;box-shadow:0 2px 10px rgba(20,30,60,.06)}
+  .card.now{background:linear-gradient(180deg,#eaf2ff,#fff 60%);box-shadow:0 4px 18px rgba(40,90,220,.14)}
+  .ch{display:flex;justify-content:space-between;align-items:center;margin-bottom:6px}
+  .ct{font-weight:700;font-size:15px}
+  .cap{font-size:12px;font-weight:600;color:#4a5568;background:#eef0f6;border-radius:999px;padding:4px 10px}
+  .card.now .cap{background:#dbe9ff;color:#1d4ed8}
+  .row{display:flex;align-items:center;gap:11px;padding:12px 0;border-top:1px solid #f1f3f8}
+  .row:first-of-type{border-top:0}
+  .dot{width:10px;height:10px;border-radius:3px;flex:none}
+  .nm{flex:1;font-size:16px;font-weight:500}
+  .pt{font-weight:700;font-variant-numeric:tabular-nums}
+  .pt small{font-weight:500;color:#8b93a7;font-size:12px;margin-left:1px}
+  .tick{width:28px;height:28px;border-radius:50%;display:grid;place-items:center;font-size:13px;background:#f1f3f8;color:#b6bdcc}
+  .tick.done{background:#14161d;color:#fff}
+  .foot{display:flex;justify-content:space-between;font-size:12px;color:#8b93a7;padding:10px 0 6px;font-weight:600}
+  .tabs{position:fixed;left:0;right:0;bottom:0;display:flex;background:rgba(255,255,255,.92);backdrop-filter:blur(12px);padding:8px 12px calc(8px + env(safe-area-inset-bottom));border-top:1px solid #e6e9f2}
+  .tabs div{flex:1;text-align:center;padding:9px 0;font-size:12px;color:#8b93a7;font-weight:600;border-radius:12px}
+  .tabs .on{color:#14161d;background:#eef0f6}
+</style></head><body>
+<div class="hero">
+  <div class="brand">工作点</div>
+  <div class="chips"><span class="chip">剩 <b>12</b> 点</span><span class="chip">今天 <b>5</b> 点</span></div>
+</div>
+<form class="cmd"><input value="输入命令，例如 加 写报告 8 12/5"><button>执行</button></form>
+
+<div class="card now">
+  <div class="ch"><span class="ct">今天 · 周一</span><span class="cap">容量 5</span></div>
+  <div class="row"><span class="dot" style="background:#3b82f6"></span><span class="nm">写报告</span><span class="pt">2<small>点</small></span><span class="tick done">✓</span></div>
+  <div class="row"><span class="dot" style="background:#f59e0b"></span><span class="nm">读论文</span><span class="pt">1<small>点</small></span><span class="tick">✓</span></div>
+  <div class="row"><span class="dot" style="background:#10b981"></span><span class="nm">复习</span><span class="pt">1<small>点</small></span><span class="tick">✓</span></div>
+  <div class="foot"><span>合计</span><span>4 点</span></div>
+</div>
+
+<div class="card">
+  <div class="ch"><span class="ct">12-02 · 周二</span><span class="cap">容量 3</span></div>
+  <div class="row"><span class="dot" style="background:#3b82f6"></span><span class="nm">写报告</span><span class="pt">1<small>点</small></span></div>
+  <div class="row"><span class="dot" style="background:#f59e0b"></span><span class="nm">读论文</span><span class="pt">1<small>点</small></span></div>
+  <div class="foot"><span>合计</span><span>2 点</span></div>
+</div>
+
+<div class="tabs"><div class="on">今天</div><div>全部日程</div><div>任务</div></div>
+</body></html>

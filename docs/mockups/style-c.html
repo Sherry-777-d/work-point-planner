@@ -1,0 +1,47 @@
+<!doctype html>
+<html lang="zh-CN"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<style>
+  *{box-sizing:border-box}
+  body{margin:0;background:#f5f0e6;color:#2b2118;font:16px/1.6 -apple-system,"PingFang SC",sans-serif;padding-bottom:84px;
+       background-image:radial-gradient(#e6ddcb 1px,transparent 1px);background-size:22px 22px}
+  .top{padding:22px 22px 8px}
+  .brand{font-family:Georgia,"Songti SC",serif;font-size:27px;letter-spacing:.02em}
+  .sum{font-size:12px;color:#8a7a63;margin-top:6px;letter-spacing:.08em}
+  .cmd{margin:14px 22px;display:flex;gap:10px;border-bottom:1.5px dashed #cdbfa6;padding-bottom:8px}
+  .cmd input{flex:1;border:0;background:transparent;font-size:15px;color:#2b2118;outline:none}
+  .cmd span{font-size:13px;color:#8a7a63}
+  .day{margin:0 22px 26px}
+  .dh{display:flex;justify-content:space-between;align-items:baseline;font-size:13px;color:#8a7a63;letter-spacing:.06em;border-bottom:1px solid #ddd2bd;padding-bottom:6px;margin-bottom:4px}
+  .dh b{font-family:Georgia,serif;font-weight:400;font-size:14px;letter-spacing:.02em}
+  .row{display:flex;align-items:baseline;gap:12px;padding:12px 2px;border-bottom:1px solid #ece3d2}
+  .nm{flex:1;font-size:16px}
+  .pt{font-family:Georgia,serif;font-size:19px;font-variant-numeric:lining-nums}
+  .pt small{font-family:-apple-system,sans-serif;font-size:11px;color:#9b8b73;margin-left:3px}
+  .tick{font-size:14px;color:#b9a888}
+  .tick.done{color:#8a6d3b}
+  .tot{display:flex;justify-content:space-between;padding:8px 2px;font-size:12px;color:#9b8b73;letter-spacing:.05em}
+  .tabs{position:fixed;left:0;right:0;bottom:0;display:flex;background:#f5f0e6;border-top:1px solid #ddd2bd;padding-bottom:env(safe-area-inset-bottom)}
+  .tabs div{flex:1;text-align:center;padding:16px 0 14px;font-size:12px;color:#9b8b73;letter-spacing:.08em}
+  .tabs .on{color:#2b2118;font-weight:600}
+</style></head><body>
+<div class="top"><div class="brand">工作点</div><div class="sum">剩 12 点 · 今天 5 点</div></div>
+<form class="cmd"><input value="输入命令，例如 加 写报告 8 12/5"><span>执行</span></form>
+
+<div class="day">
+  <div class="dh"><span>今天 · 周一</span><b>容量 5</b></div>
+  <div class="row"><span class="nm">写报告</span><span class="pt">2<small>点</small></span><span class="tick done">✓</span></div>
+  <div class="row"><span class="nm">读论文</span><span class="pt">1<small>点</small></span><span class="tick">✓</span></div>
+  <div class="row"><span class="nm">复习</span><span class="pt">1<small>点</small></span><span class="tick">✓</span></div>
+  <div class="tot"><span>合计</span><span>4 点</span></div>
+</div>
+
+<div class="day">
+  <div class="dh"><span>12-02 · 周二</span><b>容量 3</b></div>
+  <div class="row"><span class="nm">写报告</span><span class="pt">1<small>点</small></span><span class="tick">✓</span></div>
+  <div class="row"><span class="nm">读论文</span><span class="pt">1<small>点</small></span><span class="tick">✓</span></div>
+  <div class="tot"><span>合计</span><span>2 点</span></div>
+</div>
+
+<div class="tabs"><div class="on">今天</div><div>全部日程</div><div>任务</div></div>
+</body></html>

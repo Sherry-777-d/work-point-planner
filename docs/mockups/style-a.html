@@ -1,0 +1,46 @@
+<!doctype html>
+<html lang="zh-CN"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<style>
+  *{box-sizing:border-box}
+  body{margin:0;background:#fbfbfa;color:#111;font:16px/1.5 -apple-system,"PingFang SC",sans-serif}
+  .top{padding:20px 20px 12px}
+  .brand{font-size:22px;font-weight:650;letter-spacing:-.02em}
+  .sum{color:#8a8a85;font-size:13px;margin-top:4px;font-variant-numeric:tabular-nums}
+  .bar{margin:6px 20px 18px;display:flex;gap:10px;align-items:center;border-bottom:1px solid #e8e8e4;padding-bottom:10px}
+  .bar input{flex:1;border:0;background:transparent;font-size:15px;color:#111;outline:none}
+  .bar span{font-size:13px;color:#8a8a85}
+  .day{padding:0 20px;margin-bottom:26px}
+  .dh{display:flex;justify-content:space-between;font-size:12px;color:#8a8a85;letter-spacing:.04em;text-transform:uppercase;margin-bottom:6px}
+  .row{display:flex;align-items:center;gap:12px;padding:11px 0;border-bottom:1px solid #f0f0ec}
+  .dot{width:7px;height:7px;border-radius:50%;background:#111;flex:none}
+  .nm{flex:1;font-size:16px}
+  .pt{font-variant-numeric:tabular-nums;color:#111;font-size:15px}
+  .pt small{color:#9a9a95;font-size:12px;margin-left:2px}
+  .tick{width:22px;color:#111;text-align:center;font-size:15px}
+  .tick.off{color:#d4d4cf}
+  .tot{display:flex;justify-content:space-between;padding:9px 0;font-size:13px;color:#8a8a85;font-variant-numeric:tabular-nums}
+  .tabs{position:fixed;left:0;right:0;bottom:0;display:flex;background:rgba(251,251,250,.94);border-top:1px solid #e8e8e4;backdrop-filter:blur(8px)}
+  .tabs div{flex:1;text-align:center;padding:15px 0;font-size:12px;color:#9a9a95;letter-spacing:.03em}
+  .tabs .on{color:#111;font-weight:600}
+</style></head><body>
+<div class="top"><div class="brand">工作点</div><div class="sum">剩 12 点 · 今天 5 点</div></div>
+<form class="bar"><input value="输入命令，例如 加 写报告 8 12/5"><span>执行</span></form>
+
+<div class="day">
+  <div class="dh"><span>今天 · 周一</span><span>容量 5</span></div>
+  <div class="row"><span class="dot"></span><span class="nm">写报告</span><span class="pt">2<small>点</small></span><span class="tick">✓</span></div>
+  <div class="row"><span class="dot"></span><span class="nm">读论文</span><span class="pt">1<small>点</small></span><span class="tick off">✓</span></div>
+  <div class="row"><span class="dot"></span><span class="nm">复习</span><span class="pt">1<small>点</small></span><span class="tick off">✓</span></div>
+  <div class="tot"><span>合计</span><span>4 点</span></div>
+</div>
+
+<div class="day">
+  <div class="dh"><span>12-02 · 周二</span><span>容量 3</span></div>
+  <div class="row"><span class="dot"></span><span class="nm">写报告</span><span class="pt">1<small>点</small></span></div>
+  <div class="row"><span class="dot"></span><span class="nm">读论文</span><span class="pt">1<small>点</small></span></div>
+  <div class="tot"><span>合计</span><span>2 点</span></div>
+</div>
+
+<div class="tabs"><div class="on">今天</div><div>全部日程</div><div>任务</div></div>
+</body></html>

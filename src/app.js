@@ -18,6 +18,15 @@
     return String(Number(Number(n).toFixed(2)));
   }
 
+  const PALETTE = ['#3b82f6', '#f59e0b', '#10b981', '#ec4899', '#8b5cf6', '#06b6d4', '#ef4444', '#84cc16'];
+
+  function colorFor(id) {
+    const s = String(id);
+    let h = 0;
+    for (let i = 0; i < s.length; i++) h = (h * 31 + s.charCodeAt(i)) >>> 0;
+    return PALETTE[h % PALETTE.length];
+  }
+
   function weekdayOf(dateStr) {
     return WEEK[g.WPP.scheduler.parseDate(dateStr).getDay()];
   }
@@ -84,7 +93,9 @@
       baseline: state.settings.baseline,
       overrides: state.capacityOverrides,
     });
-    el('summary').textContent = '剩余 ' + fmtNum(total) + ' 点 · 今天容量 ' + fmtNum(todayCap) + ' 点';
+    el('summary').innerHTML =
+      '<span class="chip">剩 <b>' + fmtNum(total) + '</b> 点</span>' +
+      '<span class="chip">今天 <b>' + fmtNum(todayCap) + '</b> 点</span>';
   }
 
   function renderBanner(p) {
@@ -130,27 +141,35 @@
       overrides: state.capacityOverrides,
     });
 
-    let html = '<div class="day-head"><span>今天 · ' + weekdayOf(app.today) + '</span><span>容量 ' + fmtNum(cap) + '</span></div>';
+    let html =
+      '<div class="day-block today">' +
+      '<div class="day-head"><span class="day-title">今天 · ' + weekdayOf(app.today) + '</span>' +
+      '<button class="cap-btn" data-date="' + app.today + '">容量 ' + fmtNum(cap) + '</button></div>';
     if (ids.length === 0) {
-      html += '<div class="empty">今天是休息日</div>';
-      box.innerHTML = html;
+      box.innerHTML = html + '<div class="empty small">今天是休息日</div></div>';
       return;
     }
+    let sum = 0;
     ids.forEach(function (id) {
       const t = map[id];
       const name = t ? t.name : '已删除的任务';
       const planned = snap[id];
       const did = Number(logged[id]) || 0;
       const doneCls = did >= planned ? ' done' : '';
+      sum += Number(planned) || 0;
       html +=
         '<div class="row' + doneCls + '">' +
+        '<span class="dot" style="background:' + colorFor(id) + '"></span>' +
         '<span class="row-name">' + escapeHtml(name) + '</span>' +
-        '<span class="row-pts">' + fmtNum(planned) + ' 点</span>' +
+        '<span class="row-pts">' + fmtNum(planned) + '<small>点</small></span>' +
         (did >= planned
-          ? '<span class="tick done">✓ 已做 ' + fmtNum(did) + ' 点</span>'
+          ? '<span class="tick done">✓</span>'
           : '<button class="tick" data-done="' + escapeHtml(id) + '" data-pts="' + planned + '">✓</button>') +
         '</div>';
     });
+    html +=
+      '<div class="row total"><span class="row-name">合计</span><span class="row-pts">' +
+      fmtNum(sum) + ' 点</span></div></div>';
     box.innerHTML = html;
   }
 
@@ -167,7 +186,7 @@
       const isToday = d.date === app.today;
       html +=
         '<div class="day-block' + (isToday ? ' today' : '') + '">' +
-        '<div class="day-head"><span>' + d.date.slice(5) + ' · ' + weekdayOf(d.date) +
+        '<div class="day-head"><span class="day-title">' + d.date.slice(5) + ' · ' + weekdayOf(d.date) +
         (isToday ? ' · 今天' : '') + '</span>' +
         '<button class="cap-btn" data-date="' + d.date + '">容量 ' + fmtNum(d.capacity) + '</button></div>';
       if (d.items.length === 0) {
@@ -176,8 +195,9 @@
         d.items.forEach(function (it) {
           const t = map[it.taskId];
           html +=
-            '<div class="row"><span class="row-name">' + escapeHtml(t ? t.name : '已删除的任务') +
-            '</span><span class="row-pts">' + fmtNum(it.points) + ' 点</span></div>';
+            '<div class="row"><span class="dot" style="background:' + colorFor(it.taskId) + '"></span>' +
+            '<span class="row-name">' + escapeHtml(t ? t.name : '已删除的任务') +
+            '</span><span class="row-pts">' + fmtNum(it.points) + '<small>点</small></span></div>';
         });
         html += '<div class="row total"><span class="row-name">合计</span><span class="row-pts">' + fmtNum(d.total) + ' 点</span></div>';
       }
@@ -223,8 +243,9 @@
       const finished = d >= t.points;
       html +=
         '<div class="card' + (finished ? ' finished' : '') + '" data-task="' + escapeHtml(t.id) + '">' +
-        '<div class="card-title">' + escapeHtml(t.name) + '</div>' +
-        '<div class="bar"><i style="width:' + pct.toFixed(0) + '%"></i></div>' +
+        '<div class="card-title"><span class="dot" style="background:' + colorFor(t.id) + '"></span>' +
+        escapeHtml(t.name) + '</div>' +
+        '<div class="bar"><i style="width:' + pct.toFixed(0) + '%;background:' + colorFor(t.id) + '"></i></div>' +
         '<div class="card-meta">' + fmtNum(d) + '/' + fmtNum(t.points) + ' 点 · 截止 ' +
         escapeHtml(t.deadline) + ' · 剩 ' + fmtNum(p.remaining[t.id] || 0) + '</div>' +
         '</div>';
@@ -569,6 +590,8 @@
     });
 
     el('view-today').addEventListener('click', function (e) {
+      const capBtn = e.target.closest('.cap-btn');
+      if (capBtn) return openCapacitySheet(capBtn.getAttribute('data-date'));
       const btn = e.target.closest('[data-done]');
       if (!btn) return;
       const id = btn.getAttribute('data-done');
