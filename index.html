@@ -5,7 +5,185 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#ffffff">
 <title>工作点排期器</title>
-<style>body { font-family: system-ui; margin: 0; }
+<style>:root {
+  --bg: #f6f7f9;
+  --card: #ffffff;
+  --text: #1b1d22;
+  --muted: #6b7280;
+  --line: #e5e7eb;
+  --accent: #2563eb;
+  --accent-soft: #dbeafe;
+  --danger: #dc2626;
+  --danger-soft: #fee2e2;
+  --warn: #b45309;
+  --warn-soft: #fef3c7;
+  --ok: #059669;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #111318;
+    --card: #1a1d24;
+    --text: #e8eaed;
+    --muted: #9aa1ad;
+    --line: #2a2f39;
+    --accent: #6ea8fe;
+    --accent-soft: #1e3a5f;
+    --danger: #f87171;
+    --danger-soft: #43201f;
+    --warn: #fbbf24;
+    --warn-soft: #3d2f10;
+    --ok: #34d399;
+  }
+}
+
+* { box-sizing: border-box; }
+
+body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--text);
+  font-family: -apple-system, "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", system-ui, sans-serif;
+  font-size: 16px;
+  line-height: 1.5;
+  padding-bottom: calc(72px + env(safe-area-inset-bottom));
+}
+
+#topbar {
+  position: sticky;
+  top: 0;
+  z-index: 5;
+  background: var(--bg);
+  padding: calc(8px + env(safe-area-inset-top)) 16px 8px;
+  border-bottom: 1px solid var(--line);
+}
+.brand { font-size: 18px; font-weight: 700; }
+#summary { color: var(--muted); font-size: 13px; margin-top: 2px; }
+
+#cmdbar {
+  display: flex;
+  gap: 8px;
+  padding: 10px 16px;
+}
+#cmdInput {
+  flex: 1;
+  font-size: 16px;
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--card);
+  color: var(--text);
+}
+#cmdbar button {
+  padding: 0 16px;
+  font-size: 15px;
+  border: 0;
+  border-radius: 10px;
+  background: var(--accent);
+  color: #fff;
+}
+
+#banner { padding: 0 16px; }
+.banner-line {
+  padding: 10px 12px;
+  border-radius: 10px;
+  font-size: 14px;
+  margin-bottom: 8px;
+}
+.banner-line.error { background: var(--danger-soft); color: var(--danger); }
+.banner-line.warn { background: var(--warn-soft); color: var(--warn); }
+
+main { padding: 0 16px 24px; }
+
+.day-block {
+  background: var(--card);
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  padding: 12px;
+  margin-bottom: 12px;
+}
+.day-block.today { border-color: var(--accent); }
+.day-head {
+  display: flex;
+  justify-content: space-between;
+  font-size: 13px;
+  color: var(--muted);
+  margin-bottom: 8px;
+}
+
+.row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 0;
+  border-top: 1px solid var(--line);
+}
+.row:first-of-type { border-top: 0; }
+.row-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.row-pts { color: var(--muted); font-size: 14px; white-space: nowrap; }
+.row.total .row-name, .row.total .row-pts { color: var(--text); font-weight: 600; }
+.row.done .row-name { color: var(--muted); text-decoration: line-through; }
+
+.tick {
+  min-width: 44px;
+  min-height: 44px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: transparent;
+  color: var(--muted);
+  font-size: 16px;
+}
+.tick.done { border-color: transparent; color: var(--ok); min-width: auto; min-height: auto; padding: 0; }
+
+.empty { color: var(--muted); padding: 16px 0; text-align: center; }
+.empty.small { padding: 6px 0; font-size: 14px; }
+.empty code { background: var(--accent-soft); padding: 2px 6px; border-radius: 6px; }
+
+.section-title { font-size: 13px; color: var(--muted); margin: 16px 0 8px; }
+
+.card {
+  background: var(--card);
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  padding: 12px;
+  margin-bottom: 10px;
+}
+.card.finished { opacity: 0.55; }
+.card.overdue { border-color: var(--danger); }
+.card-title { font-weight: 600; }
+.card-meta { color: var(--muted); font-size: 13px; margin-top: 4px; }
+.bar {
+  height: 6px;
+  background: var(--line);
+  border-radius: 3px;
+  overflow: hidden;
+  margin-top: 8px;
+}
+.bar i { display: block; height: 100%; background: var(--accent); }
+
+#tabs {
+  position: fixed;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 6;
+  display: flex;
+  background: var(--card);
+  border-top: 1px solid var(--line);
+  padding-bottom: env(safe-area-inset-bottom);
+}
+#tabs button {
+  flex: 1;
+  height: 56px;
+  border: 0;
+  background: transparent;
+  color: var(--muted);
+  font-size: 14px;
+}
+#tabs button.on { color: var(--accent); font-weight: 600; }
+
+#sheet { position: fixed; inset: 0; background: rgba(0, 0, 0, 0.4); display: flex; align-items: flex-end; }
+#sheet[hidden] { display: none; }
 </style>
 </head>
 <body>
@@ -28,29 +206,743 @@
 <div id="sheet" hidden></div>
 <script>(function (g) {
   'use strict';
+
+  function pad2(n) {
+    return String(n).padStart(2, '0');
+  }
+
+  function parseDate(s) {
+    const parts = String(s).split('-').map(Number);
+    return new Date(parts[0], parts[1] - 1, parts[2], 12);
+  }
+
+  function fmtDate(d) {
+    return d.getFullYear() + '-' + pad2(d.getMonth() + 1) + '-' + pad2(d.getDate());
+  }
+
+  function addDays(dateStr, n) {
+    const d = parseDate(dateStr);
+    d.setDate(d.getDate() + n);
+    return fmtDate(d);
+  }
+
+  function diffDays(a, b) {
+    return Math.round((parseDate(b).getTime() - parseDate(a).getTime()) / 86400000);
+  }
+
+  function capacityOf(dateStr, settings) {
+    const overrides = (settings && settings.overrides) || {};
+    const has = Object.prototype.hasOwnProperty.call(overrides, dateStr);
+    const raw = has ? overrides[dateStr] : settings && settings.baseline;
+    return Math.max(0, Number(raw) || 0);
+  }
+
+  function roundToStep(x, step) {
+    if (!(step > 0)) return Math.round(Number(x) || 0);
+    return Number((Math.round(x / step) * step).toFixed(4));
+  }
+
+  // 把一组理想配额 qs 按 step 取整，且保证总和等于 target（最大余数法）。
+  function distribute(qs, step, target) {
+    const floors = qs.map(function (q) {
+      return Math.floor(q / step + 1e-9);
+    });
+    const result = floors.map(function (f) {
+      return Number((f * step).toFixed(4));
+    });
+    let sum = result.reduce(function (s, v) {
+      return s + v;
+    }, 0);
+    let diff = Math.round((target - sum) / step);
+    if (diff === 0 || qs.length === 0) return result;
+
+    const upward = diff > 0;
+    const order = qs
+      .map(function (q, i) {
+        return { i: i, frac: q / step - floors[i] };
+      })
+      .sort(function (a, b) {
+        const byFrac = upward ? b.frac - a.frac : a.frac - b.frac;
+        return byFrac !== 0 ? byFrac : a.i - b.i;
+      });
+
+    let k = 0;
+    while (diff !== 0) {
+      const idx = order[k % order.length].i;
+      const delta = upward ? step : -step;
+      result[idx] = Number(Math.max(0, result[idx] + delta).toFixed(4));
+      diff += upward ? -1 : 1;
+      k++;
+    }
+    return result;
+  }
+
+  function plan(input) {
+    const today = input.today;
+    const tasks = input.tasks || [];
+    const done = input.done || {};
+    const settings = input.settings || {};
+    const bufferDays = Number(settings.bufferDays) || 0;
+    const step = Number(settings.step) > 0 ? Number(settings.step) : 0.5;
+
+    const remaining = {};
+    const active = [];
+    const overdue = [];
+
+    tasks.forEach(function (t) {
+      const r = Math.max(0, (Number(t.points) || 0) - (Number(done[t.id]) || 0));
+      remaining[t.id] = r;
+      if (r <= 0) return;
+      if (t.deadline < today) {
+        overdue.push({ taskId: t.id, remaining: r });
+        return;
+      }
+      let eff = addDays(t.deadline, -bufferDays);
+      if (eff < today) eff = today;
+      active.push({ task: t, r: r, eff: eff });
+    });
+
+    active.sort(function (a, b) {
+      if (a.eff !== b.eff) return a.eff < b.eff ? -1 : 1;
+      return a.task.id < b.task.id ? -1 : 1;
+    });
+
+    const dates = [];
+    if (active.length > 0) {
+      let horizon = today;
+      active.forEach(function (a) {
+        if (a.eff > horizon) horizon = a.eff;
+      });
+      for (let d = today; d <= horizon; d = addDays(d, 1)) dates.push(d);
+    }
+
+    const days = dates.map(function (date) {
+      return { date: date, capacity: capacityOf(date, settings), items: [], total: 0 };
+    });
+    const indexOf = {};
+    days.forEach(function (day, i) {
+      indexOf[day.date] = i;
+    });
+    const claimed = {};
+
+    active.forEach(function (a) {
+      const last = indexOf[a.eff];
+      const window = dates.slice(0, last + 1);
+      const avail = window.map(function (d) {
+        return Math.max(0, capacityOf(d, settings) - (claimed[d] || 0));
+      });
+      const totalAvail = avail.reduce(function (s, v) {
+        return s + v;
+      }, 0);
+      if (totalAvail <= 0) return;
+
+      const qs = avail.map(function (v) {
+        return (a.r * v) / totalAvail;
+      });
+      const rounded = distribute(qs, step, roundToStep(a.r, step));
+
+      window.forEach(function (date, i) {
+        const pts = rounded[i];
+        claimed[date] = Number(((claimed[date] || 0) + pts).toFixed(4));
+        if (pts <= 0) return;
+        const day = days[indexOf[date]];
+        day.items.push({ taskId: a.task.id, points: pts });
+        day.total = Number((day.total + pts).toFixed(4));
+      });
+    });
+
+    const shortfalls = [];
+    if (active.length > 0) {
+      const deadlines = active
+        .map(function (a) {
+          return a.eff;
+        })
+        .filter(function (d, i, arr) {
+          return arr.indexOf(d) === i;
+        })
+        .sort();
+      deadlines.forEach(function (d) {
+        const need = active
+          .filter(function (a) {
+            return a.eff <= d;
+          })
+          .reduce(function (s, a) {
+            return s + a.r;
+          }, 0);
+        let available = 0;
+        for (let u = today; u <= d; u = addDays(u, 1)) available += capacityOf(u, settings);
+        const gap = Number((need - available).toFixed(4));
+        if (gap > 0) {
+          shortfalls.push({
+            deadline: d,
+            need: Number(need.toFixed(4)),
+            available: Number(available.toFixed(4)),
+            gap: gap,
+          });
+        }
+      });
+    }
+
+    return {
+      days: days,
+      shortfalls: shortfalls,
+      overdue: overdue,
+      remaining: remaining,
+    };
+  }
+
   g.WPP = g.WPP || {};
-  g.WPP.scheduler = {};
+  g.WPP.scheduler = {
+    addDays: addDays,
+    diffDays: diffDays,
+    capacityOf: capacityOf,
+    roundToStep: roundToStep,
+    parseDate: parseDate,
+    fmtDate: fmtDate,
+    plan: plan,
+  };
 })(typeof window !== 'undefined' ? window : globalThis);
 
 ;
 (function (g) {
   'use strict';
+
+  const KEY = 'wpp.v1';
+
+  function defaultState() {
+    return {
+      version: 1,
+      seq: 0,
+      settings: { baseline: 5, step: 0.5, bufferDays: 0 },
+      tasks: [],
+      capacityOverrides: {},
+      logs: {},
+      history: {},
+    };
+  }
+
+  function isPlainObject(v) {
+    return !!v && typeof v === 'object' && !Array.isArray(v);
+  }
+
+  function normalize(obj) {
+    if (!isPlainObject(obj)) return null;
+    if (obj.version !== 1) return null;
+    if (!Array.isArray(obj.tasks)) return null;
+    const s = defaultState();
+    s.seq = Number(obj.seq) || 0;
+    if (isPlainObject(obj.settings)) {
+      s.settings = {
+        baseline: Number(obj.settings.baseline),
+        step: Number(obj.settings.step),
+        bufferDays: Number(obj.settings.bufferDays) || 0,
+      };
+      if (!isFinite(s.settings.baseline)) s.settings.baseline = 5;
+      if (!(s.settings.step > 0)) s.settings.step = 0.5;
+    }
+    s.tasks = obj.tasks;
+    if (isPlainObject(obj.capacityOverrides)) s.capacityOverrides = obj.capacityOverrides;
+    if (isPlainObject(obj.logs)) s.logs = obj.logs;
+    if (isPlainObject(obj.history)) s.history = obj.history;
+    return s;
+  }
+
+  function load(storage) {
+    try {
+      const raw = storage.getItem(KEY);
+      if (!raw) return defaultState();
+      return normalize(JSON.parse(raw)) || defaultState();
+    } catch (e) {
+      return defaultState();
+    }
+  }
+
+  function save(state, storage) {
+    try {
+      storage.setItem(KEY, JSON.stringify(state));
+    } catch (e) {
+      if (typeof console !== 'undefined') console.warn('保存失败', e);
+    }
+  }
+
+  function newId(state) {
+    state.seq = (Number(state.seq) || 0) + 1;
+    let id = 't' + state.seq;
+    const taken = {};
+    state.tasks.forEach(function (t) {
+      taken[t.id] = true;
+    });
+    while (taken[id]) {
+      state.seq += 1;
+      id = 't' + state.seq;
+    }
+    return id;
+  }
+
+  function totalDone(logs, taskId) {
+    let sum = 0;
+    Object.keys(logs || {}).forEach(function (date) {
+      const day = logs[date] || {};
+      sum += Number(day[taskId]) || 0;
+    });
+    return Number(sum.toFixed(4));
+  }
+
+  function snapshotOnce(state, date, items) {
+    state.history = state.history || {};
+    if (state.history[date]) return;
+    const snap = {};
+    (items || []).forEach(function (it) {
+      snap[it.taskId] = it.points;
+    });
+    state.history[date] = snap;
+  }
+
+  function exportJSON(state) {
+    return JSON.stringify(state, null, 2);
+  }
+
+  function importJSON(text) {
+    let parsed;
+    try {
+      parsed = JSON.parse(text);
+    } catch (e) {
+      return { ok: false, message: '这个文件不是有效的 JSON' };
+    }
+    const s = normalize(parsed);
+    if (!s) return { ok: false, message: '这个文件不是本程序导出的数据' };
+    return { ok: true, state: s };
+  }
+
   g.WPP = g.WPP || {};
-  g.WPP.store = {};
+  g.WPP.store = {
+    KEY: KEY,
+    defaultState: defaultState,
+    load: load,
+    save: save,
+    newId: newId,
+    totalDone: totalDone,
+    snapshotOnce: snapshotOnce,
+    exportJSON: exportJSON,
+    importJSON: importJSON,
+  };
 })(typeof window !== 'undefined' ? window : globalThis);
 
 ;
 (function (g) {
   'use strict';
+
+  const ALIASES = {
+    加: 'add',
+    add: 'add',
+    改: 'edit',
+    edit: 'edit',
+    删: 'delete',
+    del: 'delete',
+    delete: 'delete',
+    容量: 'capacity',
+    cap: 'capacity',
+    基准: 'baseline',
+    base: 'baseline',
+    完成: 'done',
+    done: 'done',
+    帮助: 'help',
+    help: 'help',
+  };
+
+  const NUM = /^\d+(\.\d+)?$/;
+  const WEEKDAYS = {
+    周日: 0, 周天: 0, 周一: 1, 周二: 2, 周三: 3, 周四: 4, 周五: 5, 周六: 6,
+    星期日: 0, 星期天: 0, 星期一: 1, 星期二: 2, 星期三: 3, 星期四: 4, 星期五: 5, 星期六: 6,
+  };
+
+  function pad2(n) {
+    return String(n).padStart(2, '0');
+  }
+
+  function isRealDate(y, m, d) {
+    if (m < 1 || m > 12 || d < 1 || d > 31) return false;
+    const dt = new Date(y, m - 1, d, 12);
+    return dt.getFullYear() === y && dt.getMonth() === m - 1 && dt.getDate() === d;
+  }
+
+  function fmt(y, m, d) {
+    return y + '-' + pad2(m) + '-' + pad2(d);
+  }
+
+  function looksLikeDate(tk) {
+    return /[\/\-]/.test(tk) || /^(今天|明天|后天|周|星期)/.test(tk) || /天后$/.test(tk);
+  }
+
+  function parseDateToken(tk, today) {
+    const S = g.WPP.scheduler;
+    let m;
+
+    m = /^(\d{4})-(\d{1,2})-(\d{1,2})$/.exec(tk);
+    if (m) {
+      const y = Number(m[1]);
+      const mo = Number(m[2]);
+      const d = Number(m[3]);
+      return isRealDate(y, mo, d) ? fmt(y, mo, d) : null;
+    }
+
+    m = /^(\d{1,2})[\/-](\d{1,2})$/.exec(tk);
+    if (m) {
+      const mo = Number(m[1]);
+      const d = Number(m[2]);
+      const y = Number(today.slice(0, 4));
+      if (!isRealDate(y, mo, d)) return null;
+      const out = fmt(y, mo, d);
+      return out < today ? fmt(y + 1, mo, d) : out;
+    }
+
+    if (tk === '今天') return today;
+    if (tk === '明天') return S.addDays(today, 1);
+    if (tk === '后天') return S.addDays(today, 2);
+
+    m = /^(\d+)天后$/.exec(tk);
+    if (m) return S.addDays(today, Number(m[1]));
+
+    if (Object.prototype.hasOwnProperty.call(WEEKDAYS, tk)) {
+      const current = S.parseDate(today).getDay();
+      let delta = (WEEKDAYS[tk] - current + 7) % 7;
+      if (delta === 0) delta = 7;
+      return S.addDays(today, delta);
+    }
+
+    return null;
+  }
+
+  function parse(line, ctx) {
+    const today = (ctx && ctx.today) || '';
+    const text = String(line == null ? '' : line).trim();
+    if (!text) return { ok: false, message: '输入为空。试试：加 写报告 8 12/5' };
+
+    const tokens = text.split(/\s+/);
+    const cmd = ALIASES[tokens[0]];
+    if (!cmd) return { ok: false, message: '不认识「' + tokens[0] + '」，输入 帮助 查看用法' };
+
+    if (cmd === 'help') return { ok: true, action: { type: 'help' } };
+
+    if (cmd === 'capacity') {
+      const dateTok = tokens[1];
+      const numTok = tokens[2];
+      if (!dateTok || !numTok) return { ok: false, message: '格式：容量 12/3 2' };
+      const date = parseDateToken(dateTok, today);
+      if (!date) return { ok: false, message: '日期看不懂，试试 12/5 或 2026-12-05' };
+      if (!NUM.test(numTok)) return { ok: false, message: '「' + numTok + '」不是有效的点数' };
+      return { ok: true, action: { type: 'capacity', date: date, points: Number(numTok) } };
+    }
+
+    if (cmd === 'baseline') {
+      const numTok = tokens[1];
+      if (!numTok) return { ok: false, message: '格式：基准 4' };
+      if (!NUM.test(numTok)) return { ok: false, message: '「' + numTok + '」不是有效的点数' };
+      return { ok: true, action: { type: 'baseline', points: Number(numTok) } };
+    }
+
+    const name = tokens[1];
+    if (!name) return { ok: false, message: '任务名不能为空，格式：' + tokens[0] + ' 名称 点数 日期' };
+
+    if (cmd === 'delete') return { ok: true, action: { type: 'delete', name: name } };
+
+    let points;
+    let deadline;
+    for (let i = 2; i < tokens.length; i++) {
+      const tk = tokens[i];
+      if (NUM.test(tk)) {
+        points = Number(tk);
+        continue;
+      }
+      const d = parseDateToken(tk, today);
+      if (d) {
+        deadline = d;
+        continue;
+      }
+      return {
+        ok: false,
+        message: looksLikeDate(tk)
+          ? '日期看不懂，试试 12/5 或 2026-12-05'
+          : '「' + tk + '」不是有效的点数',
+      };
+    }
+
+    if (cmd === 'add' && points == null) {
+      return { ok: false, message: '任务缺少数值点数，格式：加 名称 8 12/5' };
+    }
+
+    if (cmd === 'done') return { ok: true, action: { type: 'done', name: name, points: points } };
+
+    return { ok: true, action: { type: cmd, name: name, points: points, deadline: deadline } };
+  }
+
   g.WPP = g.WPP || {};
-  g.WPP.commands = {};
+  g.WPP.commands = {
+    parse: parse,
+    parseDateToken: parseDateToken,
+  };
 })(typeof window !== 'undefined' ? window : globalThis);
 
 ;
 (function (g) {
   'use strict';
+
+  const WEEK = ['周日', '周一', '周二', '周三', '周四', '周五', '周六'];
+  const MAX_AGENDA_DAYS = 60;
+
+  function fmtToday() {
+    return g.WPP.scheduler.fmtDate(new Date());
+  }
+
+  function escapeHtml(s) {
+    return String(s).replace(/[&<>"']/g, function (c) {
+      return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c];
+    });
+  }
+
+  function fmtNum(n) {
+    return String(Number(Number(n).toFixed(2)));
+  }
+
+  function weekdayOf(dateStr) {
+    return WEEK[g.WPP.scheduler.parseDate(dateStr).getDay()];
+  }
+
+  const app = {
+    state: null,
+    today: '',
+    plan: null,
+  };
+
+  function taskMap(state) {
+    const map = {};
+    state.tasks.forEach(function (t) {
+      map[t.id] = t;
+    });
+    return map;
+  }
+
+  function doneOf(state) {
+    const done = {};
+    state.tasks.forEach(function (t) {
+      done[t.id] = g.WPP.store.totalDone(state.logs, t.id);
+    });
+    return done;
+  }
+
+  function planInput(state, today) {
+    return {
+      today: today,
+      tasks: state.tasks,
+      done: doneOf(state),
+      settings: {
+        baseline: state.settings.baseline,
+        step: state.settings.step,
+        bufferDays: state.settings.bufferDays,
+        overrides: state.capacityOverrides,
+      },
+    };
+  }
+
+  function el(id) {
+    return document.getElementById(id);
+  }
+
+  function showBanner(html, kind) {
+    const box = el('banner');
+    if (!html) {
+      box.hidden = true;
+      box.innerHTML = '';
+      box.className = '';
+      return;
+    }
+    box.hidden = false;
+    box.className = 'banner ' + (kind || 'error');
+    box.innerHTML = html;
+  }
+
+  function renderSummary(p, state) {
+    let total = 0;
+    Object.keys(p.remaining).forEach(function (id) {
+      total += p.remaining[id];
+    });
+    const todayCap = g.WPP.scheduler.capacityOf(app.today, {
+      baseline: state.settings.baseline,
+      overrides: state.capacityOverrides,
+    });
+    el('summary').textContent = '剩余 ' + fmtNum(total) + ' 点 · 今天容量 ' + fmtNum(todayCap) + ' 点';
+  }
+
+  function renderBanner(p) {
+    const lines = [];
+    p.shortfalls.forEach(function (s) {
+      lines.push(
+        '<div class="banner-line error">排不完：' + escapeHtml(s.deadline) + ' 前需要 ' +
+          fmtNum(s.need) + ' 点，容量只有 ' + fmtNum(s.available) + ' 点，缺口 ' + fmtNum(s.gap) + ' 点</div>'
+      );
+    });
+    if (p.overdue.length > 0) {
+      let owe = 0;
+      p.overdue.forEach(function (o) {
+        owe += o.remaining;
+      });
+      lines.push(
+        '<div class="banner-line warn">有 ' + p.overdue.length + ' 项已逾期，共欠 ' + fmtNum(owe) + ' 点</div>'
+      );
+    }
+    showBanner(lines.join(''), '');
+  }
+
+  function renderToday(p, state) {
+    const box = el('view-today');
+    if (state.tasks.length === 0) {
+      box.innerHTML =
+        '<div class="empty">还没有任务，在上面输入 <code>加 写报告 8 12/5</code> 试试</div>';
+      return;
+    }
+    const snap = state.history[app.today] || {};
+    const logged = state.logs[app.today] || {};
+    const map = taskMap(state);
+    const ids = Object.keys(snap).filter(function (id) {
+      return snap[id] > 0;
+    });
+    const cap = g.WPP.scheduler.capacityOf(app.today, {
+      baseline: state.settings.baseline,
+      overrides: state.capacityOverrides,
+    });
+
+    let html = '<div class="day-head"><span>今天 · ' + weekdayOf(app.today) + '</span><span>容量 ' + fmtNum(cap) + '</span></div>';
+    if (ids.length === 0) {
+      html += '<div class="empty">今天是休息日</div>';
+      box.innerHTML = html;
+      return;
+    }
+    ids.forEach(function (id) {
+      const t = map[id];
+      const name = t ? t.name : '已删除的任务';
+      const planned = snap[id];
+      const did = Number(logged[id]) || 0;
+      const doneCls = did >= planned ? ' done' : '';
+      html +=
+        '<div class="row' + doneCls + '">' +
+        '<span class="row-name">' + escapeHtml(name) + '</span>' +
+        '<span class="row-pts">' + fmtNum(planned) + ' 点</span>' +
+        (did >= planned
+          ? '<span class="tick done">✓ 已做 ' + fmtNum(did) + ' 点</span>'
+          : '<button class="tick" data-done="' + escapeHtml(id) + '" data-pts="' + planned + '">✓</button>') +
+        '</div>';
+    });
+    box.innerHTML = html;
+  }
+
+  function renderAgenda(p, state) {
+    const box = el('view-agenda');
+    if (state.tasks.length === 0) {
+      box.innerHTML = '<div class="empty">还没有任务</div>';
+      return;
+    }
+    const map = taskMap(state);
+    const shown = p.days.slice(0, MAX_AGENDA_DAYS);
+    let html = '';
+    shown.forEach(function (d) {
+      const isToday = d.date === app.today;
+      html +=
+        '<div class="day-block' + (isToday ? ' today' : '') + '">' +
+        '<div class="day-head"><span>' + d.date.slice(5) + ' · ' + weekdayOf(d.date) +
+        (isToday ? ' · 今天' : '') + '</span><span>容量 ' + fmtNum(d.capacity) + '</span></div>';
+      if (d.items.length === 0) {
+        html += '<div class="empty small">休息</div>';
+      } else {
+        d.items.forEach(function (it) {
+          const t = map[it.taskId];
+          html +=
+            '<div class="row"><span class="row-name">' + escapeHtml(t ? t.name : '已删除的任务') +
+            '</span><span class="row-pts">' + fmtNum(it.points) + ' 点</span></div>';
+        });
+        html += '<div class="row total"><span class="row-name">合计</span><span class="row-pts">' + fmtNum(d.total) + ' 点</span></div>';
+      }
+      html += '</div>';
+    });
+    if (p.days.length > MAX_AGENDA_DAYS) {
+      html += '<div class="empty">后面还有 ' + (p.days.length - MAX_AGENDA_DAYS) + ' 天未显示</div>';
+    }
+    box.innerHTML = html;
+  }
+
+  function renderTasks(p, state) {
+    const box = el('view-tasks');
+    if (state.tasks.length === 0) {
+      box.innerHTML = '<div class="empty">还没有任务</div>';
+      return;
+    }
+    const done = doneOf(state);
+    let html = '';
+    if (p.overdue.length > 0) {
+      html += '<div class="section-title">逾期</div>';
+      p.overdue.forEach(function (o) {
+        const t = state.tasks.find(function (x) {
+          return x.id === o.taskId;
+        });
+        if (!t) return;
+        html +=
+          '<div class="card overdue"><div class="card-title">' + escapeHtml(t.name) + '</div>' +
+          '<div class="card-meta">还欠 ' + fmtNum(o.remaining) + ' 点 · 截止 ' + escapeHtml(t.deadline) + '</div></div>';
+      });
+    }
+    html += '<div class="section-title">全部任务</div>';
+    state.tasks.forEach(function (t) {
+      const d = done[t.id] || 0;
+      const pct = t.points > 0 ? Math.min(100, (d / t.points) * 100) : 100;
+      const finished = d >= t.points;
+      html +=
+        '<div class="card' + (finished ? ' finished' : '') + '" data-task="' + escapeHtml(t.id) + '">' +
+        '<div class="card-title">' + escapeHtml(t.name) + '</div>' +
+        '<div class="bar"><i style="width:' + pct.toFixed(0) + '%"></i></div>' +
+        '<div class="card-meta">' + fmtNum(d) + '/' + fmtNum(t.points) + ' 点 · 截止 ' +
+        escapeHtml(t.deadline) + ' · 剩 ' + fmtNum(p.remaining[t.id] || 0) + '</div>' +
+        '</div>';
+    });
+    box.innerHTML = html;
+  }
+
+  function refresh() {
+    const state = app.state;
+    app.today = fmtToday();
+    const p = g.WPP.scheduler.plan(planInput(state, app.today));
+    const todayDay = p.days.filter(function (d) {
+      return d.date === app.today;
+    })[0];
+    g.WPP.store.snapshotOnce(state, app.today, todayDay ? todayDay.items : []);
+    g.WPP.store.save(state, window.localStorage);
+
+    app.plan = p;
+    renderSummary(p, state);
+    renderBanner(p);
+    renderToday(p, state);
+    renderAgenda(p, state);
+    renderTasks(p, state);
+  }
+
+  app.refresh = refresh;
+  app.escapeHtml = escapeHtml;
+  app.fmtNum = fmtNum;
+  app.showBanner = showBanner;
+
   g.WPP = g.WPP || {};
-  g.WPP.app = {};
+  g.WPP.app = app;
+
+  function boot() {
+    app.state = g.WPP.store.load(window.localStorage);
+    refresh();
+  }
+
+  if (typeof document !== 'undefined') {
+    if (document.readyState === 'loading') {
+      document.addEventListener('DOMContentLoaded', boot);
+    } else {
+      boot();
+    }
+  }
 })(typeof window !== 'undefined' ? window : globalThis);
 </script>
 </body>
