@@ -907,10 +907,16 @@ main { padding: 0 0 16px; }
       const next = JSON.stringify(state);
       const prev = storage.getItem(KEY);
       if (prev && prev !== next) {
+        let prevState = null;
         try {
-          if (normalize(JSON.parse(prev))) storage.setItem(BAK, prev);
+          prevState = normalize(JSON.parse(prev));
         } catch (e) {
           // 旧数据已经坏了，别拿它覆盖掉好的备份
+        }
+        if (prevState) {
+          const bakState = tryRead(storage, BAK);
+          const wipingOut = prevState.tasks.length === 0 && bakState && bakState.tasks.length > 0;
+          if (!wipingOut) storage.setItem(BAK, prev);
         }
       }
       storage.setItem(KEY, next);

@@ -36,6 +36,18 @@ test('save keeps the previous version as a backup', () => {
   assert.equal(bak.tasks[0].name, 'A');
 });
 
+test('an emptied state never overwrites a good backup', () => {
+  const st = mem();
+  W.save(withTask('t1', 'A'), st);
+  W.save(W.defaultState(), st);
+  const emptiedAgain = W.defaultState();
+  emptiedAgain.history['2026-12-01'] = {};
+  W.save(emptiedAgain, st);
+  const bak = JSON.parse(st.getItem('wpp.v1.bak'));
+  assert.equal(bak.tasks.length, 1);
+  assert.equal(bak.tasks[0].name, 'A');
+});
+
 test('load recovers the backup when the main key is gone', () => {
   const st = mem();
   W.save(withTask('t1', 'A'), st);
