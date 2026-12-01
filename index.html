@@ -188,6 +188,38 @@ main { padding: 0 0 16px; }
 }
 .day-title { font-weight: 700; font-size: 15px; }
 
+.seg {
+  display: flex;
+  gap: 6px;
+  margin: 8px 16px 4px;
+}
+.seg button {
+  flex: 1;
+  height: 38px;
+  border: 0;
+  border-radius: 12px;
+  background: transparent;
+  color: var(--muted);
+  font-size: 14px;
+  font-weight: 600;
+}
+.seg button.on {
+  background: var(--card);
+  color: var(--text);
+  box-shadow: var(--shadow);
+}
+
+.pill {
+  display: inline-flex;
+  align-items: center;
+  border-radius: 999px;
+  padding: 5px 11px;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--muted);
+  background: var(--line);
+}
+
 .cap-btn {
   border: 0;
   background: var(--line);
@@ -1266,10 +1298,76 @@ main { padding: 0 0 16px; }
     box.innerHTML = html;
   }
 
+  let agendaPast = false;
+
+  function renderPastDays(state) {
+    const map = taskMap(state);
+    const seen = {};
+    Object.keys(state.history || {}).forEach(function (d) {
+      if (d < app.today) seen[d] = 1;
+    });
+    Object.keys(state.logs || {}).forEach(function (d) {
+      if (d < app.today) seen[d] = 1;
+    });
+    const list = Object.keys(seen).sort().reverse().slice(0, 60);
+    if (list.length === 0) return '<div class="empty">还没有过去的日子</div>';
+
+    let html = '';
+    list.forEach(function (d) {
+      const planned = state.history[d] || {};
+      const actual = state.logs[d] || {};
+      const ids = [];
+      Object.keys(planned).forEach(function (id) {
+        if (ids.indexOf(id) < 0) ids.push(id);
+      });
+      Object.keys(actual).forEach(function (id) {
+        if (ids.indexOf(id) < 0) ids.push(id);
+      });
+
+      let pSum = 0;
+      let aSum = 0;
+      let rows = '';
+      ids.forEach(function (id) {
+        const t = map[id];
+        const pl = Number(planned[id]) || 0;
+        const ac = Number(actual[id]) || 0;
+        if (pl <= 0 && ac <= 0) return;
+        pSum += pl;
+        aSum += ac;
+        rows +=
+          '<div class="row' + (pl > 0 && ac >= pl ? ' done' : '') + '">' +
+          '<span class="dot" style="background:' + colorFor(id) + '"></span>' +
+          '<span class="row-name">' + escapeHtml(t ? t.name : '已删除的任务') + '</span>' +
+          '<span class="row-pts">' + fmtNum(ac) + '<small>点</small></span>' +
+          (ac > 0 ? '<span class="tick done">✓</span>' : '<span class="tick"></span>') +
+          '</div>';
+      });
+
+      html +=
+        '<div class="day-block">' +
+        '<div class="day-head"><span class="day-title">' + d.slice(5) + ' · ' + weekdayOf(d) + '</span>' +
+        '<span class="pill">完成 ' + fmtNum(aSum) + ' / ' + fmtNum(pSum) + ' 点</span></div>' +
+        (rows || '<div class="empty small">这天没有安排</div>') +
+        '</div>';
+    });
+    return html;
+  }
+
   function renderAgenda(p, state) {
     const box = el('view-agenda');
+    const seg =
+      '<div class="seg">' +
+      '<button data-seg="future" class="' + (agendaPast ? '' : 'on') + '">未来</button>' +
+      '<button data-seg="past" class="' + (agendaPast ? 'on' : '') + '">过去</button>' +
+      '</div>';
+
+    if (agendaPast) {
+      box.innerHTML = seg + renderPastDays(state);
+      return;
+    }
+
     if (state.tasks.length === 0) {
-      box.innerHTML = '<div class="empty">还没有任务</div>';
+      box.innerHTML = seg + '<div class="empty">还没有任务</div>';
       return;
     }
     const map = taskMap(state);
@@ -1299,7 +1397,7 @@ main { padding: 0 0 16px; }
     if (p.days.length > MAX_AGENDA_DAYS) {
       html += '<div class="empty">后面还有 ' + (p.days.length - MAX_AGENDA_DAYS) + ' 天未显示</div>';
     }
-    box.innerHTML = html;
+    box.innerHTML = seg + html;
   }
 
   const TOOLS_HTML =
@@ -1760,6 +1858,12 @@ main { padding: 0 0 16px; }
     });
 
     el('view-agenda').addEventListener('click', function (e) {
+      const segBtn = e.target.closest('[data-seg]');
+      if (segBtn) {
+        agendaPast = segBtn.getAttribute('data-seg') === 'past';
+        refresh();
+        return;
+      }
       const btn = e.target.closest('.cap-btn');
       if (!btn) return;
       openCapacitySheet(btn.getAttribute('data-date'));

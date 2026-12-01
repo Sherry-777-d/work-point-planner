@@ -173,6 +173,38 @@ main { padding: 0 0 16px; }
 }
 .day-title { font-weight: 700; font-size: 15px; }
 
+.seg {
+  display: flex;
+  gap: 6px;
+  margin: 8px 16px 4px;
+}
+.seg button {
+  flex: 1;
+  height: 38px;
+  border: 0;
+  border-radius: 12px;
+  background: transparent;
+  color: var(--muted);
+  font-size: 14px;
+  font-weight: 600;
+}
+.seg button.on {
+  background: var(--card);
+  color: var(--text);
+  box-shadow: var(--shadow);
+}
+
+.pill {
+  display: inline-flex;
+  align-items: center;
+  border-radius: 999px;
+  padding: 5px 11px;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--muted);
+  background: var(--line);
+}
+
 .cap-btn {
   border: 0;
   background: var(--line);
