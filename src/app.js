@@ -100,6 +100,16 @@
 
   function renderBanner(p) {
     const lines = [];
+    if (app.saveFailed) {
+      lines.push(
+        '<div class="banner-line error">数据没能保存到本机，关掉页面就会丢。检查是否用了无痕模式，或浏览器禁止了网站数据。</div>'
+      );
+    }
+    if (app.recovered) {
+      lines.push(
+        '<div class="banner-line warn">主数据读不出来，已自动恢复上一版备份。请尽快导出备份。</div>'
+      );
+    }
     if (app.corrupt) {
       lines.push(
         '<div class="banner-line warn">本地数据读不出来，已重置为空白（原始内容暂未覆盖）。如果你导出过备份，请到「任务」页导入恢复。</div>'
@@ -285,9 +295,11 @@
   function renderTasks(p, state) {
     const box = el('view-tasks');
     const addBtn = '<button class="add-btn" data-act="add">＋ 新建任务</button>';
+    const hint = backupHint(state);
+    const hintHtml = hint ? '<div class="backup-hint">' + escapeHtml(hint) + '</div>' : '';
     if (state.tasks.length === 0) {
       box.innerHTML =
-        addBtn + '<div class="empty">还没有任务，点上面的按钮新建</div>' + TOOLS_HTML;
+        addBtn + '<div class="empty">还没有任务，点上面的按钮新建</div>' + hintHtml + TOOLS_HTML;
       return;
     }
     const done = doneOf(state);
@@ -319,7 +331,7 @@
         '截止 ' + escapeHtml(t.deadline.slice(5)) + ' · 剩 ' + fmtNum(p.remaining[t.id] || 0) + '</div>' +
         '</div>';
     });
-    html += TOOLS_HTML;
+    html += hintHtml + TOOLS_HTML;
     box.innerHTML = html;
   }
 
@@ -331,7 +343,10 @@
       return d.date === app.today;
     })[0];
     g.WPP.store.snapshotOnce(state, app.today, todayDay ? todayDay.items : []);
-    if (app.canSave !== false) g.WPP.store.save(state, window.localStorage);
+    if (app.canSave !== false) {
+      const res = g.WPP.store.save(state, window.localStorage);
+      app.saveFailed = !res.ok;
+    }
 
     app.plan = p;
     renderSummary(p, state);
@@ -659,7 +674,17 @@
 
   // ---------- 备份 ----------
 
+  function backupHint(state) {
+    if (!state.lastExportAt) return '还没有导出过备份，建议现在导出一份存到网盘或备忘录';
+    const days = Math.floor((Date.now() - new Date(state.lastExportAt).getTime()) / 86400000);
+    if (!(days >= 7)) return '';
+    return '上次备份是 ' + days + ' 天前了，建议再导出一份';
+  }
+
   function exportData() {
+    app.state.lastExportAt = new Date().toISOString();
+    markDirty();
+    refresh();
     const text = g.WPP.store.exportJSON(app.state);
     try {
       const blob = new Blob([text], { type: 'application/json' });
@@ -785,6 +810,7 @@
     const loaded = g.WPP.store.loadWithStatus(window.localStorage);
     app.state = loaded.state;
     app.corrupt = !!loaded.corrupt;
+    app.recovered = !!loaded.recovered;
     app.canSave = !loaded.corrupt;
     bindUI();
     refresh();

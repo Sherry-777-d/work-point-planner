@@ -450,6 +450,13 @@ main { padding: 0 0 16px; }
   box-shadow: var(--shadow);
 }
 
+.backup-hint {
+  margin: 14px 16px 0;
+  font-size: 13px;
+  color: var(--muted);
+  text-align: center;
+}
+
 .tools { display: flex; gap: 8px; margin: 16px 16px 0; }
 .tools button {
   flex: 1;
@@ -758,6 +765,8 @@ main { padding: 0 0 16px; }
   'use strict';
 
   const KEY = 'wpp.v1';
+  const BAK = 'wpp.v1.bak';
+  const CANARY = 'wpp.canary';
 
   function defaultState() {
     return {
@@ -768,7 +777,20 @@ main { padding: 0 0 16px; }
       capacityOverrides: {},
       logs: {},
       history: {},
+      lastExportAt: '',
     };
+  }
+
+  function storageUsable(storage) {
+    if (!storage) return false;
+    try {
+      storage.setItem(CANARY, '1');
+      const v = storage.getItem(CANARY);
+      storage.removeItem(CANARY);
+      return v === '1';
+    } catch (e) {
+      return false;
+    }
   }
 
   function isPlainObject(v) {
@@ -827,6 +849,7 @@ main { padding: 0 0 16px; }
     if (isPlainObject(obj.capacityOverrides)) s.capacityOverrides = obj.capacityOverrides;
     if (isPlainObject(obj.logs)) s.logs = JSON.parse(JSON.stringify(obj.logs));
     if (isPlainObject(obj.history)) s.history = obj.history;
+    s.lastExportAt = typeof obj.lastExportAt === 'string' ? obj.lastExportAt : '';
     if (legacy) {
       // 旧数据里可能有 1.5 点这种记录，对齐到整点网格，避免剩余量永远差半格排不完。
       Object.keys(s.logs).forEach(function (d) {
@@ -840,21 +863,39 @@ main { padding: 0 0 16px; }
     return s;
   }
 
+  function tryRead(storage, key) {
+    try {
+      const raw = storage && storage.getItem(key);
+      if (!raw) return null;
+      return normalize(JSON.parse(raw));
+    } catch (e) {
+      return null;
+    }
+  }
+
   function loadWithStatus(storage) {
     let raw = null;
     try {
       raw = storage && storage.getItem(KEY);
     } catch (e) {
-      return { state: defaultState(), corrupt: false };
+      return { state: defaultState(), corrupt: false, recovered: false };
     }
-    if (!raw) return { state: defaultState(), corrupt: false };
-    try {
-      const s = normalize(JSON.parse(raw));
-      if (!s) return { state: defaultState(), corrupt: true };
-      return { state: s, corrupt: false };
-    } catch (e) {
-      return { state: defaultState(), corrupt: true };
+
+    let broken = false;
+    if (raw) {
+      try {
+        const s = normalize(JSON.parse(raw));
+        if (s) return { state: s, corrupt: false, recovered: false };
+        broken = true;
+      } catch (e) {
+        broken = true;
+      }
     }
+
+    const bak = tryRead(storage, BAK);
+    if (bak) return { state: bak, corrupt: false, recovered: true };
+
+    return { state: defaultState(), corrupt: broken, recovered: false };
   }
 
   function load(storage) {
@@ -863,9 +904,19 @@ main { padding: 0 0 16px; }
 
   function save(state, storage) {
     try {
-      storage.setItem(KEY, JSON.stringify(state));
+      const next = JSON.stringify(state);
+      const prev = storage.getItem(KEY);
+      if (prev && prev !== next) {
+        try {
+          if (normalize(JSON.parse(prev))) storage.setItem(BAK, prev);
+        } catch (e) {
+          // 旧数据已经坏了，别拿它覆盖掉好的备份
+        }
+      }
+      storage.setItem(KEY, next);
+      return { ok: true };
     } catch (e) {
-      if (typeof console !== 'undefined') console.warn('保存失败', e);
+      return { ok: false, message: '数据没能保存到本机' };
     }
   }
 
@@ -924,6 +975,7 @@ main { padding: 0 0 16px; }
     defaultState: defaultState,
     load: load,
     loadWithStatus: loadWithStatus,
+    storageUsable: storageUsable,
     save: save,
     newId: newId,
     totalDone: totalDone,
@@ -1225,6 +1277,16 @@ main { padding: 0 0 16px; }
 
   function renderBanner(p) {
     const lines = [];
+    if (app.saveFailed) {
+      lines.push(
+        '<div class="banner-line error">数据没能保存到本机，关掉页面就会丢。检查是否用了无痕模式，或浏览器禁止了网站数据。</div>'
+      );
+    }
+    if (app.recovered) {
+      lines.push(
+        '<div class="banner-line warn">主数据读不出来，已自动恢复上一版备份。请尽快导出备份。</div>'
+      );
+    }
     if (app.corrupt) {
       lines.push(
         '<div class="banner-line warn">本地数据读不出来，已重置为空白（原始内容暂未覆盖）。如果你导出过备份，请到「任务」页导入恢复。</div>'
@@ -1410,9 +1472,11 @@ main { padding: 0 0 16px; }
   function renderTasks(p, state) {
     const box = el('view-tasks');
     const addBtn = '<button class="add-btn" data-act="add">＋ 新建任务</button>';
+    const hint = backupHint(state);
+    const hintHtml = hint ? '<div class="backup-hint">' + escapeHtml(hint) + '</div>' : '';
     if (state.tasks.length === 0) {
       box.innerHTML =
-        addBtn + '<div class="empty">还没有任务，点上面的按钮新建</div>' + TOOLS_HTML;
+        addBtn + '<div class="empty">还没有任务，点上面的按钮新建</div>' + hintHtml + TOOLS_HTML;
       return;
     }
     const done = doneOf(state);
@@ -1444,7 +1508,7 @@ main { padding: 0 0 16px; }
         '截止 ' + escapeHtml(t.deadline.slice(5)) + ' · 剩 ' + fmtNum(p.remaining[t.id] || 0) + '</div>' +
         '</div>';
     });
-    html += TOOLS_HTML;
+    html += hintHtml + TOOLS_HTML;
     box.innerHTML = html;
   }
 
@@ -1456,7 +1520,10 @@ main { padding: 0 0 16px; }
       return d.date === app.today;
     })[0];
     g.WPP.store.snapshotOnce(state, app.today, todayDay ? todayDay.items : []);
-    if (app.canSave !== false) g.WPP.store.save(state, window.localStorage);
+    if (app.canSave !== false) {
+      const res = g.WPP.store.save(state, window.localStorage);
+      app.saveFailed = !res.ok;
+    }
 
     app.plan = p;
     renderSummary(p, state);
@@ -1784,7 +1851,17 @@ main { padding: 0 0 16px; }
 
   // ---------- 备份 ----------
 
+  function backupHint(state) {
+    if (!state.lastExportAt) return '还没有导出过备份，建议现在导出一份存到网盘或备忘录';
+    const days = Math.floor((Date.now() - new Date(state.lastExportAt).getTime()) / 86400000);
+    if (!(days >= 7)) return '';
+    return '上次备份是 ' + days + ' 天前了，建议再导出一份';
+  }
+
   function exportData() {
+    app.state.lastExportAt = new Date().toISOString();
+    markDirty();
+    refresh();
     const text = g.WPP.store.exportJSON(app.state);
     try {
       const blob = new Blob([text], { type: 'application/json' });
@@ -1910,6 +1987,7 @@ main { padding: 0 0 16px; }
     const loaded = g.WPP.store.loadWithStatus(window.localStorage);
     app.state = loaded.state;
     app.corrupt = !!loaded.corrupt;
+    app.recovered = !!loaded.recovered;
     app.canSave = !loaded.corrupt;
     bindUI();
     refresh();

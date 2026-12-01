@@ -2,6 +2,8 @@
   'use strict';
 
   const KEY = 'wpp.v1';
+  const BAK = 'wpp.v1.bak';
+  const CANARY = 'wpp.canary';
 
   function defaultState() {
     return {
@@ -12,7 +14,20 @@
       capacityOverrides: {},
       logs: {},
       history: {},
+      lastExportAt: '',
     };
+  }
+
+  function storageUsable(storage) {
+    if (!storage) return false;
+    try {
+      storage.setItem(CANARY, '1');
+      const v = storage.getItem(CANARY);
+      storage.removeItem(CANARY);
+      return v === '1';
+    } catch (e) {
+      return false;
+    }
   }
 
   function isPlainObject(v) {
@@ -71,6 +86,7 @@
     if (isPlainObject(obj.capacityOverrides)) s.capacityOverrides = obj.capacityOverrides;
     if (isPlainObject(obj.logs)) s.logs = JSON.parse(JSON.stringify(obj.logs));
     if (isPlainObject(obj.history)) s.history = obj.history;
+    s.lastExportAt = typeof obj.lastExportAt === 'string' ? obj.lastExportAt : '';
     if (legacy) {
       // 旧数据里可能有 1.5 点这种记录，对齐到整点网格，避免剩余量永远差半格排不完。
       Object.keys(s.logs).forEach(function (d) {
@@ -84,21 +100,39 @@
     return s;
   }
 
+  function tryRead(storage, key) {
+    try {
+      const raw = storage && storage.getItem(key);
+      if (!raw) return null;
+      return normalize(JSON.parse(raw));
+    } catch (e) {
+      return null;
+    }
+  }
+
   function loadWithStatus(storage) {
     let raw = null;
     try {
       raw = storage && storage.getItem(KEY);
     } catch (e) {
-      return { state: defaultState(), corrupt: false };
+      return { state: defaultState(), corrupt: false, recovered: false };
     }
-    if (!raw) return { state: defaultState(), corrupt: false };
-    try {
-      const s = normalize(JSON.parse(raw));
-      if (!s) return { state: defaultState(), corrupt: true };
-      return { state: s, corrupt: false };
-    } catch (e) {
-      return { state: defaultState(), corrupt: true };
+
+    let broken = false;
+    if (raw) {
+      try {
+        const s = normalize(JSON.parse(raw));
+        if (s) return { state: s, corrupt: false, recovered: false };
+        broken = true;
+      } catch (e) {
+        broken = true;
+      }
     }
+
+    const bak = tryRead(storage, BAK);
+    if (bak) return { state: bak, corrupt: false, recovered: true };
+
+    return { state: defaultState(), corrupt: broken, recovered: false };
   }
 
   function load(storage) {
@@ -107,9 +141,19 @@
 
   function save(state, storage) {
     try {
-      storage.setItem(KEY, JSON.stringify(state));
+      const next = JSON.stringify(state);
+      const prev = storage.getItem(KEY);
+      if (prev && prev !== next) {
+        try {
+          if (normalize(JSON.parse(prev))) storage.setItem(BAK, prev);
+        } catch (e) {
+          // 旧数据已经坏了，别拿它覆盖掉好的备份
+        }
+      }
+      storage.setItem(KEY, next);
+      return { ok: true };
     } catch (e) {
-      if (typeof console !== 'undefined') console.warn('保存失败', e);
+      return { ok: false, message: '数据没能保存到本机' };
     }
   }
 
@@ -168,6 +212,7 @@
     defaultState: defaultState,
     load: load,
     loadWithStatus: loadWithStatus,
+    storageUsable: storageUsable,
     save: save,
     newId: newId,
     totalDone: totalDone,
