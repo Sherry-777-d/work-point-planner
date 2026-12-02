@@ -435,6 +435,19 @@ main { padding: 0 0 16px; }
   box-shadow: var(--shadow);
 }
 
+.link-btn {
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  font-weight: 700;
+  text-decoration: underline;
+  padding: 0 0 0 2px;
+  cursor: pointer;
+}
+
+.err-text { color: var(--danger); }
+
 .backup-hint {
   margin: 14px 16px 0;
   font-size: 13px;

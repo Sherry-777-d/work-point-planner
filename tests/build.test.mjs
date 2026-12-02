@@ -8,6 +8,6 @@ test('build produces a single self-contained index.html', () => {
   const html = readFileSync('index.html', 'utf8');
   assert.ok(!html.includes('<!--STYLE-->'), 'style placeholder replaced');
   assert.ok(!html.includes('<!--SCRIPT-->'), 'script placeholder replaced');
-  assert.ok(!/https?:\/\//.test(html), 'no external URLs');
+  assert.ok(!/(src|href)\s*=\s*["']https?:/.test(html), 'no external assets');
   assert.ok(html.includes('WPP.scheduler'), 'scheduler inlined');
 });

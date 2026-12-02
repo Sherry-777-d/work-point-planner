@@ -110,6 +110,12 @@
         '<div class="banner-line warn">主数据读不出来，已自动恢复上一版备份。请尽快导出备份。</div>'
       );
     }
+    if (app.needsRestore) {
+      lines.push(
+        '<div class="banner-line warn">本地是空的，但云端有备份。' +
+          '<button class="link-btn" data-restore>从云端恢复</button></div>'
+      );
+    }
     if (app.corrupt) {
       lines.push(
         '<div class="banner-line warn">本地数据读不出来，已重置为空白（原始内容暂未覆盖）。如果你导出过备份，请到「任务」页导入恢复。</div>'
@@ -289,6 +295,7 @@
     '<div class="tools">' +
     '<button data-act="export">导出备份</button>' +
     '<button data-act="import">导入备份</button>' +
+    '<button data-act="cloud">云备份</button>' +
     '<input id="fileImport" type="file" accept="application/json" hidden>' +
     '</div>';
 
@@ -346,6 +353,7 @@
     if (app.canSave !== false) {
       const res = g.WPP.store.save(state, window.localStorage);
       app.saveFailed = !res.ok;
+      if (res.ok) schedulePush();
     }
 
     app.plan = p;
@@ -674,7 +682,145 @@
 
   // ---------- 备份 ----------
 
+  // ---------- 云备份 ----------
+
+  let pushTimer = null;
+
+  function cloudOn() {
+    return !!(app.cloud && app.cloud.token && app.cloud.gistId);
+  }
+
+  function shortTime(iso) {
+    if (!iso) return '';
+    const d = new Date(iso);
+    if (isNaN(d.getTime())) return iso;
+    return (d.getMonth() + 1) + '-' + d.getDate() + ' ' +
+      String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0');
+  }
+
+  function saveCloudConfig() {
+    g.WPP.cloud.saveConfig(app.cloud, window.localStorage);
+  }
+
+  async function ensureGistId() {
+    if (app.cloud.gistId || !app.cloud.token) return;
+    const found = await g.WPP.cloud.findGist(app.cloud);
+    if (found.ok) {
+      app.cloud.gistId = found.gistId;
+      saveCloudConfig();
+    }
+  }
+
+  async function doPush() {
+    if (!app.cloud.token) return { ok: false, message: '还没填 token' };
+    await ensureGistId();
+    const res = await g.WPP.cloud.push(app.state, app.cloud);
+    if (res.ok) {
+      app.cloud.gistId = res.gistId || app.cloud.gistId;
+      app.cloud.lastSync = res.syncedAt || new Date().toISOString();
+      app.cloud.lastError = '';
+    } else {
+      app.cloud.lastError = res.message || '同步失败';
+    }
+    saveCloudConfig();
+    if (app.plan) renderTasks(app.plan, app.state);
+    return res;
+  }
+
+  function schedulePush() {
+    if (!cloudOn()) return;
+    if (pushTimer) clearTimeout(pushTimer);
+    pushTimer = setTimeout(function () {
+      doPush();
+    }, 3000);
+  }
+
+  async function doPull() {
+    await ensureGistId();
+    if (!app.cloud.gistId) {
+      const found = await g.WPP.cloud.findGist(app.cloud);
+      if (!found.ok) {
+        showBanner(err('从云端恢复失败：' + found.message), '');
+        return;
+      }
+      app.cloud.gistId = found.gistId;
+      saveCloudConfig();
+    }
+    const res = await g.WPP.cloud.pull(app.cloud);
+    if (!res.ok) {
+      showBanner(err('从云端恢复失败：' + res.message), '');
+      return;
+    }
+    if (!window.confirm('用云端备份覆盖当前数据？')) return;
+    app.state = res.state;
+    app.needsRestore = false;
+    markDirty();
+    g.WPP.store.save(app.state, window.localStorage);
+    closeSheet();
+    refresh();
+  }
+
+  function openCloudSheet() {
+    const cfg = app.cloud || g.WPP.cloud.emptyConfig();
+    let status;
+    if (!cfg.token) status = '未开启';
+    else if (!cfg.gistId) status = '已填 token，还没建立备份';
+    else status = '已开启 · ' + (cfg.lastSync ? '上次同步 ' + shortTime(cfg.lastSync) : '还没同步过');
+    const errLine = cfg.lastError
+      ? '<div class="hint err-text">上次失败：' + escapeHtml(cfg.lastError) + '</div>'
+      : '';
+
+    openSheet(
+      '<h3>云备份</h3>' +
+      '<div class="hint">' + escapeHtml(status) + '<br>数据会存到你自己的私有 Gist，换手机或本地被清空都能拉回来。</div>' +
+      errLine +
+      '<label>GitHub token（只需 gist 权限）<input id="cloudToken" type="password" value="' +
+        escapeHtml(cfg.token || '') + '" placeholder="ghp_..."></label>' +
+      '<div class="sheet-actions">' +
+      '<button data-close>关闭</button>' +
+      '<button id="cloudSync" class="primary">保存并同步</button></div>' +
+      '<div class="sheet-actions">' +
+      '<button id="cloudPull">从云端恢复</button>' +
+      (cfg.token ? '<button id="cloudOff" class="danger">关闭云备份</button>' : '') +
+      '</div>'
+    );
+
+    el('cloudSync').addEventListener('click', async function () {
+      app.cloud = app.cloud || g.WPP.cloud.emptyConfig();
+      app.cloud.token = el('cloudToken').value.trim();
+      app.cloud.lastError = '';
+      saveCloudConfig();
+      if (!app.cloud.token) {
+        showBanner(err('请先填 token'), '');
+        return;
+      }
+      const res = await doPush();
+      if (res.ok) openCloudSheet();
+      else showBanner(err('同步失败：' + res.message), '');
+    });
+
+    el('cloudPull').addEventListener('click', function () {
+      app.cloud = app.cloud || g.WPP.cloud.emptyConfig();
+      const typed = el('cloudToken').value.trim();
+      if (typed) app.cloud.token = typed;
+      saveCloudConfig();
+      doPull();
+    });
+
+    const off = el('cloudOff');
+    if (off) {
+      off.addEventListener('click', function () {
+        if (!window.confirm('关闭后会停止自动同步，云端那份备份不会删除。')) return;
+        app.cloud = g.WPP.cloud.emptyConfig();
+        saveCloudConfig();
+        closeSheet();
+        refresh();
+      });
+    }
+  }
+
   function backupHint(state) {
+    if (cloudOn()) return '';
     if (!state.lastExportAt) return '还没有导出过备份，建议现在导出一份存到网盘或备忘录';
     const days = Math.floor((Date.now() - new Date(state.lastExportAt).getTime()) / 86400000);
     if (!(days >= 7)) return '';
@@ -775,6 +921,7 @@
         const kind = act.getAttribute('data-act');
         if (kind === 'export') return exportData();
         if (kind === 'import') return el('fileImport').click();
+        if (kind === 'cloud') return openCloudSheet();
         if (kind === 'add') return openTaskSheet(null);
       }
       const card = e.target.closest('[data-task]');
@@ -795,6 +942,10 @@
     el('sheet').addEventListener('click', function (e) {
       if (e.target.id === 'sheet' || e.target.hasAttribute('data-close')) closeSheet();
     });
+
+    el('banner').addEventListener('click', function (e) {
+      if (e.target.closest('[data-restore]')) doPull();
+    });
   }
 
   app.runCommand = runCommand;
@@ -812,6 +963,13 @@
     app.corrupt = !!loaded.corrupt;
     app.recovered = !!loaded.recovered;
     app.canSave = !loaded.corrupt;
+    app.cloud = g.WPP.cloud.loadConfig(window.localStorage);
+    app.needsRestore =
+      cloudOn() &&
+      app.state.tasks.length === 0 &&
+      Object.keys(app.state.logs || {}).length === 0 &&
+      !loaded.corrupt &&
+      !loaded.recovered;
     bindUI();
     refresh();
   }

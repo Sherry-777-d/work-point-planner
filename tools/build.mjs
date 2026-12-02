@@ -5,7 +5,7 @@ const root = new URL('..', import.meta.url).pathname;
 const read = (p) => readFileSync(join(root, p), 'utf8');
 
 const css = read('src/style.css');
-const js = ['src/scheduler.js', 'src/store.js', 'src/commands.js', 'src/app.js']
+const js = ['src/scheduler.js', 'src/store.js', 'src/cloud.js', 'src/commands.js', 'src/app.js']
   .map(read)
   .join('\n;\n');
 
